@@ -154,14 +154,32 @@ function build(r, family, error) {
 
 const family = config.widgetFamily || 'medium';
 let widget;
+const fmD = FileManager.local();
+const dataCache = fmD.joinPath(fmD.documentsDirectory(), 'rozpocet-data.json');
+async function fetchData() {
+  let last;
+  for (let i = 0; i < 2; i++) {
+    try {
+      const req = new Request(URL_SKRIPTU + '?action=all&token=' + encodeURIComponent(KLUC));
+      req.timeoutInterval = 40;
+      const d = await req.loadJSON();
+      if (!d.ok) throw new Error(d.error || 'Chyba servera');
+      return d;
+    } catch (e) { last = e; }
+  }
+  throw last;
+}
 try {
-  const req = new Request(URL_SKRIPTU + '?action=all&token=' + encodeURIComponent(KLUC));
-  req.timeoutInterval = 20;
-  const data = await req.loadJSON();
-  if (!data.ok) throw new Error(data.error || 'Chyba servera');
+  const data = await fetchData();
+  fmD.writeString(dataCache, JSON.stringify(data));
   widget = build(compute(data), family);
 } catch (e) {
-  widget = build(null, family, 'Nepodarilo sa načítať: ' + e.message);
+  if (fmD.fileExists(dataCache)) {
+    widget = build(compute(JSON.parse(fmD.readString(dataCache))), family);
+  } else {
+    widget = build(null, family, 'Nepodarilo sa načítať: ' + e.message);
+  }
+  widget.refreshAfterDate = new Date(Date.now() + 5 * 60 * 1000);
 }
 if (config.runsInWidget) Script.setWidget(widget);
 else await widget.presentMedium();
