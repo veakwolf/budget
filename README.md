@@ -15,8 +15,8 @@ V tomto repe nie sú žiadne osobné dáta ani kľúče – tie sú len v Google
 | Čo | Ako |
 |---|---|
 | Platby cez Apple Pay | skratka v iPhone ich zapíše hneď po zaplatení |
-| Prevody, trvalé príkazy, inkasá, výplata, platby fyzickou kartou | Google skript každých 10 minút prečíta B-mail od Tatra banky (`apps-script/Automatizacia.gs`) |
-| Duplicity | platba kartou, ktorú už zapísala skratka Apple Pay (rovnaká suma ± 3 dni), sa z B-mailu nezapíše druhýkrát |
+| Prevody, trvalé príkazy, inkasá, výplata, platby fyzickou kartou | Google skript každých 15 minút prečíta B-mail od Tatra banky (`apps-script/Code.gs`) |
+| Duplicity | platba kartou, ktorú už zapísala skratka Apple Pay (rovnaká suma do 7 dní), sa z B-mailu nezapíše druhýkrát |
 | Nový mesiac | začne sám, keď príde príjem aspoň 850 € (dá sa zmeniť v Nastaveniach) |
 | Kategória | podľa kľúčových slov; keď platbe zmeníš kategóriu, appka si obchod zapamätá |
 | Pevné platby | odškrtnú sa samy, keď príde platba s ich kľúčovým slovom (napr. „orange“ alebo číslo účtu prenajímateľa); nezarátajú sa do výdavkov |
@@ -31,11 +31,10 @@ V appke Tatra banka: Nastavenia → B-mail → zapni e-mailové notifikácie o p
 E-maily musia chodiť na Gmail účtu, pod ktorým beží Google skript Rozpočtu.
 
 ### 2. Google skript
-1. Otvor projekt Google skriptu Rozpočtu (ten, z ktorého je adresa `…/exec`).
-2. Pridaj nový súbor `Automatizacia.gs` a vlož doň obsah `apps-script/Automatizacia.gs`. Pôvodný kód nemeň.
-3. Do `KLUC` vlož kľúč z appky.
-4. Vyber funkciu `nastavAutomatizaciu` a stlač **Spustiť**, povoľ prístupy (Gmail, odosielanie e-mailov, externé požiadavky).
-5. Na kontrolu môžeš spustiť `testBmail` – v logu uvidíš, ako skript prečítal posledné B-maily (nič nezapíše).
+`apps-script/Code.gs` je backend v Google tabuľke (v repe bez kľúča a čísel účtov – doplň `TOKEN`, `MAIN_ACCOUNT`, `SAVINGS`).
+1. V projekte Google skriptu nahraď obsah Code.gs a ulož.
+2. Vyber funkciu `zapnutAutomatizaciu` a stlač **Spustiť**, povoľ prístupy (Gmail, odosielanie e-mailov, externé požiadavky).
+3. **Nasadiť → Spravovať nasadenia →** ceruzka **→ Verzia: Nová verzia → Nasadiť**. Adresa `…/exec` ostane rovnaká.
 
 ### 3. Notifikácie v iPhone (widget)
 Widget v Scriptable sa obnovuje sám a pri nezaplatenej platbe pošle notifikáciu. Aby to chodilo aj vtedy, keď sa widget dlho neobnoví:

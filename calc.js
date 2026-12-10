@@ -99,7 +99,13 @@ var BudgetCalc = (function () {
   }
 
   // Kľúčové slovo z názvu obchodu: „TESCO STORES SR 2345 TRNAVA“ → „tesco stores“.
+  // Číslo účtu (prevod z B-mailu): „SK12 1100 0000 0026 1234 5678“ → „0026123456789“ (posledných 10 číslic).
   function merchantKey(m) {
+    var digits = String(m || '').replace(/\s/g, '');
+    if (/^(SK|CZ)?\d{2}[\d\/-]{8,}$/i.test(digits) || /\d{8,}/.test(digits) && !/[a-z]{3,}/i.test(m)) {
+      var all = digits.replace(/\D/g, '');
+      if (all.length >= 8) return all.slice(-10);
+    }
     var words = norm(m).replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(function (w) { return w.length >= 3; });
     return words.slice(0, 2).join(' ');
   }
@@ -127,10 +133,21 @@ var BudgetCalc = (function () {
     if (!has('pevne')) out.categories.push({ id: 'pevne', name: 'Pevné platby', limit: 0, color: '#6B7099', keywords: [] });
     if (!has('sporenie')) out.categories.push({ id: 'sporenie', name: 'Sporenie a presuny', limit: 0, color: '#6FD3E8', keywords: [] });
 
+    var pevneCat = out.categories.filter(function (c) { return c.id === 'pevne'; })[0];
+    var oldFixedKw = pevneCat ? pevneCat.keywords : [];
     out.fixed = (out.fixed || []).map(function (f) {
       var kw = Array.isArray(f.keywords) ? f.keywords.map(String).filter(Boolean) : null;
-      // Prvé spustenie novej verzie: názov platby (napr. „Orange“) poslúži ako kľúčové slovo.
-      if (!kw) kw = version < 2 && merchantKey(f.name) ? [merchantKey(f.name)] : [];
+      // Prvé spustenie novej verzie: kľúčové slová starej kategórie „Pevné platby“, ktoré sú v názve
+      // (napr. „orange“ pre „Orange – 2 paušály“), inak prvé slovo názvu.
+      if (!kw) {
+        kw = [];
+        if (version < 2) {
+          var nm = norm(f.name);
+          oldFixedKw.forEach(function (k) { if (k && nm.indexOf(norm(k)) > -1) kw.push(k); });
+          var first = merchantKey(String(f.name).split(/[\s–-]/)[0]);
+          if (!kw.length && first) kw.push(first);
+        }
+      }
       var day = Math.round(Number(f.day));
       var every = Math.round(Number(f.every));
       return {
@@ -168,6 +185,7 @@ var BudgetCalc = (function () {
     var catById = {};
     S.categories.forEach(function (c) { catById[c.id] = c; });
 
+    var fixedCache = {};
     function cat(id) { return catById[id] || catById.ostatne; }
     function hay(t) { return norm(t.merchant + ' ' + t.note); }
 
@@ -187,15 +205,17 @@ var BudgetCalc = (function () {
     function fixedFor(t) {
       if (!(t.amount < 0) || t.fixedId === 'none') return null;
       if (t.fixedId) return S.fixed.filter(function (f) { return f.id === t.fixedId; })[0] || null;
-      var h = hay(t);
-      for (var i = 0; i < S.fixed.length; i++) {
-        var f = S.fixed[i];
-        for (var j = 0; j < f.keywords.length; j++) {
-          var k = norm(f.keywords[j]).trim();
-          if (k && h.indexOf(k) > -1) return f;
-        }
-      }
-      return null;
+      if (t.id in fixedCache) return fixedCache[t.id];
+      var h = hay(t), h2 = h.replace(/\s/g, '');
+      var hits = S.fixed.filter(function (f) {
+        return f.keywords.some(function (kw) {
+          var k = norm(kw).trim();
+          return k && (h.indexOf(k) > -1 || h2.indexOf(k.replace(/\s/g, '')) > -1);
+        });
+      });
+      // Viac platieb s rovnakým príjemcom (nájom a garáž mestu): vyhrá tá s najbližšou sumou.
+      hits.sort(function (a, b) { return Math.abs(a.amount + t.amount) - Math.abs(b.amount + t.amount); });
+      return (fixedCache[t.id] = hits[0] || null);
     }
 
     function isIncome(t) { return t.amount > 0 && t.category !== 'sporenie'; }

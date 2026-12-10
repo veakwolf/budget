@@ -119,9 +119,20 @@ async function sync(opts) {
       S.queue.splice(0, ops.length);
       save();
     }
-    const j = await api({ action: 'all' });
+    // Celá história raz za 6 hodín, inak len zmeny od poslednej synchronizácie (rýchlejšie, menej dát).
+    const full = !S.serverNow || !S.tx.length || !S.lastFull || Date.now() - S.lastFull > 6 * 3600 * 1000;
+    const j = await api(full ? { action: 'all' } : { action: 'all', since: S.serverNow });
     const wasCurrent = ui.month === M.currentPeriod();
-    S.tx = (Array.isArray(j.tx) ? j.tx : []).map(C.normalizeTx);
+    if (j.delta) {
+      const byId = new Map(S.tx.map(t => [t.id, t]));
+      (j.deleted || []).forEach(id => byId.delete(String(id)));
+      (j.tx || []).forEach(t => { const n = C.normalizeTx(t); byId.set(n.id, n); });
+      S.tx = Array.from(byId.values());
+    } else {
+      S.tx = (Array.isArray(j.tx) ? j.tx : []).map(C.normalizeTx);
+      S.lastFull = Date.now();
+    }
+    S.serverNow = j.now || null;
     // Ak práve píšeš v nastaveniach, nepremaž rozpísané zmeny verziou zo servera.
     if (j.settings && !settingsDirty) {
       S.settings = C.normalizeSettings(j.settings, uid);
