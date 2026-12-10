@@ -381,7 +381,7 @@ function renderFixed() {
   const done = f.filter(x => paid[x.id]).reduce((a, x) => a + x.amount, 0);
   return `<div class="section-h"><h2>Pevné platby</h2><span class="num">zaplatené ${money(done)} z ${money(total)}</span></div>
   <div class="list">${f.map(x => `<button class="check${paid[x.id] ? ' done' : ''}" data-paid="${esc(x.id)}" aria-pressed="${!!paid[x.id]}">
-      <span class="box">${paid[x.id] ? '✓' : ''}</span><span class="nm">${esc(x.name)}</span><span class="am">${money(x.amount)}</span></button>`).join('')}</div>
+      <span class="box">${paid[x.id] ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span><span class="nm">${esc(x.name)}</span><span class="am">${money(x.amount)}</span></button>`).join('')}</div>
   <p class="hint" style="margin-top:12px">Odškrtni, čo si tento mesiac už zaplatil. V prehľade sa pevné platby rátajú vždy celé.</p>`;
 }
 
