@@ -10,6 +10,8 @@ const C = BudgetCalc;
 const KEY = 'rozpocet.v1';
 const EVERY = { 1: 'mesačne', 2: 'každé 2 mesiace', 3: 'štvrťročne', 6: 'polročne', 12: 'ročne' };
 const SOURCES = { applepay: 'Apple Pay', bmail: 'Tatra banka' };
+const ICON_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const ICON_CROSS = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 const eur = new Intl.NumberFormat('sk-SK', { style: 'currency', currency: 'EUR' });
 const eur0 = new Intl.NumberFormat('sk-SK', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
@@ -332,7 +334,7 @@ function renderFixed() {
       if (x.every > 1) line += ' · ' + EVERY[x.every];
     } else line = counted ? 'Platba sa nenašla' : 'V tomto mesiaci nebola splatná';
     return { x, paid, counted, html: `<button class="check${cls}" data-paid="${esc(x.id)}" aria-pressed="${!!paid}">
-      <span class="box">${paid ? '✓' : ''}</span><span class="nm">${esc(x.name)}<small>${esc(line)}</small></span><span class="am">${money(x.amount)}</span></button>` };
+      <span class="box">${paid ? ICON_CHECK : ''}</span><span class="nm">${esc(x.name)}<small>${esc(line)}</small></span><span class="am">${money(x.amount)}</span></button>` };
   });
   const total = items.filter(i => i.counted || i.paid).reduce((a, i) => a + i.x.amount, 0);
   const done = items.filter(i => i.paid).reduce((a, i) => a + i.x.amount, 0);
@@ -348,7 +350,7 @@ function renderSettings() {
       <span class="sw"></span>
       <input class="input" value="${esc(c.name)}" data-cat-name="${esc(c.id)}" aria-label="Názov kategórie">
       <input class="input num" inputmode="decimal" value="${c.limit ? String(c.limit).replace('.', ',') : ''}" placeholder="limit" data-cat-limit="${esc(c.id)}" aria-label="Mesačný limit">
-      ${c.id === 'ostatne' ? '<span></span>' : `<button class="del" data-cat-del="${esc(c.id)}" aria-label="Odstrániť kategóriu">×</button>`}
+      ${c.id === 'ostatne' ? '<span></span>' : `<button class="del" data-cat-del="${esc(c.id)}" aria-label="Odstrániť kategóriu">${ICON_CROSS}</button>`}
       <input class="input kw" value="${esc(c.keywords.join(', '))}" placeholder="kľúčové slová obchodov, oddelené čiarkou" data-cat-kw="${esc(c.id)}" aria-label="Kľúčové slová">
     </div>`).join('');
   const sav = s.categories.find(c => c.id === 'sporenie');
@@ -357,7 +359,7 @@ function renderSettings() {
     <div class="edit-row fx">
       <input class="input" value="${esc(x.name)}" data-fix-name="${esc(x.id)}" aria-label="Názov">
       <input class="input num" inputmode="decimal" value="${x.amount ? String(x.amount).replace('.', ',') : ''}" placeholder="suma" data-fix-amt="${esc(x.id)}" aria-label="Suma">
-      <button class="del" data-fix-del="${esc(x.id)}" aria-label="Odstrániť">×</button>
+      <button class="del" data-fix-del="${esc(x.id)}" aria-label="Odstrániť">${ICON_CROSS}</button>
       <div class="fx-more">
         <input class="input kw" value="${esc(x.keywords.join(', '))}" placeholder="text z platby, napr. orange alebo číslo účtu" data-fix-kw="${esc(x.id)}" aria-label="Kľúčové slová platby">
         <input class="input num kw" inputmode="numeric" value="${x.day || ''}" placeholder="deň" data-fix-day="${esc(x.id)}" aria-label="Deň splatnosti">
@@ -371,7 +373,7 @@ function renderSettings() {
     <div class="edit-row">
       <input class="input" value="${esc(x.name)}" data-inc-name="${esc(x.id)}" aria-label="Názov">
       <input class="input num" inputmode="decimal" value="${x.amount ? String(x.amount).replace('.', ',') : ''}" data-inc-amt="${esc(x.id)}" aria-label="Suma">
-      <button class="del" data-inc-del="${esc(x.id)}" aria-label="Odstrániť">×</button>
+      <button class="del" data-inc-del="${esc(x.id)}" aria-label="Odstrániť">${ICON_CROSS}</button>
     </div>`).join('');
 
   return `
