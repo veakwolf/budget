@@ -1,45 +1,23 @@
-# Rozpočet
+Rozpočet
 
-Osobná appka na sledovanie výdavkov pre iPhone. Beží ako webová appka z ikonky na ploche (bez lišty Safari) a funguje aj offline.
+Aplikácia na sledovanie výdavkov. Beží v iPhone ako webová appka z plochy, funguje aj offline a dáta sa synchronizujú do Google tabuľky cez Apps Script.
 
-- **Prehľad** – koľko ostáva tento mesiac, koľko na deň, tempo míňania, obálky kategórií s limitmi, upozornenie na nezaplatené
-- **Platby** – zoznam platieb podľa dní, filtrovanie podľa kategórie, úprava a mazanie (so „Späť“)
-- **Pevné** – nájom, telefón, predplatné; odškrtnú sa samy, keď príde platba
-- **Nastavenia** – pripojenie, limity, kľúčové slová, pevné platby so splatnosťou, príjem, záloha a obnova
+Väčšina vecí sa zapisuje sama: platby cez Apple Pay zapíše skratka v iPhone, prevody, výplatu a platby kartou skript vytiahne z B-mailov od Tatra banky. Kategórie sa priraďujú podľa kľúčových slov a keď platbe zmením kategóriu, appka si obchod zapamätá.
 
-Dáta sa ukladajú v telefóne a synchronizujú sa so súkromnou Google tabuľkou cez Google Apps Script.
-V tomto repe nie sú žiadne osobné dáta ani kľúče – tie sú len v Google tabuľke a v nastaveniach appky v telefóne.
+Mesiac sa neráta od prvého, ale od výplaty (príjem aspoň 850 €, dá sa zmeniť v nastaveniach).
 
-## Čo sa deje samo
+Pevné platby (nájom, telefón, predplatné…) sa odškrtnú samy, keď príde platba s ich kľúčovým slovom. Ak niečo nepríde do splatnosti, raz za mesiac (od 15.) mi príde upozornenie e-mailom zo skriptu a notifikácia z widgetu v Scriptable.
 
-| Čo | Ako |
-|---|---|
-| Platby cez Apple Pay | skratka v iPhone ich zapíše hneď po zaplatení |
-| Prevody, trvalé príkazy, inkasá, výplata, platby fyzickou kartou | Google skript každých 15 minút prečíta B-mail od Tatra banky (`apps-script/Code.gs`) |
-| Duplicity | platba kartou, ktorú už zapísala skratka Apple Pay (rovnaká suma do 7 dní), sa z B-mailu nezapíše druhýkrát |
-| Nový mesiac | začne sám, keď príde príjem aspoň 850 € (dá sa zmeniť v Nastaveniach) |
-| Kategória | podľa kľúčových slov; keď platbe zmeníš kategóriu, appka si obchod zapamätá |
-| Pevné platby | odškrtnú sa samy, keď príde platba s ich kľúčovým slovom (napr. „orange“ alebo číslo účtu prenajímateľa); nezarátajú sa do výdavkov |
-| Nezaplatené | ak platba nepríde do dňa splatnosti (alebo mesiac od poslednej platby), príde notifikácia z widgetu a e-mail z Google skriptu |
+Súbory
+index.html, app.js, app.css – samotná appka
+calc.js – výpočty (obdobia, tempo míňania, splatnosti), používa ich appka, widget aj skript
+widget-loader.js, widget-core.js – widget pre Scriptable
+apps-script/Code.gs – backend v Google tabuľke
 
-Výpočty (obdobia, tempo, splatnosti) sú v `calc.js` a používa ich appka, widget aj Google skript, takže všade vychádza to isté.
+Kľúč a čísla účtov v repe nie sú, Code.gs ich má len ako zástupné hodnoty.
 
-## Nastavenie automatizácie
-
-### 1. B-mail v Tatra banke
-V appke Tatra banka: Nastavenia → B-mail → zapni e-mailové notifikácie o pohyboch na účte (všetky sumy, prichádzajúce aj odchádzajúce).
-E-maily musia chodiť na Gmail účtu, pod ktorým beží Google skript Rozpočtu.
-
-### 2. Google skript
-`apps-script/Code.gs` je backend v Google tabuľke (v repe bez kľúča a čísel účtov – doplň `TOKEN`, `MAIN_ACCOUNT`, `SAVINGS`).
-1. V projekte Google skriptu nahraď obsah Code.gs a ulož.
-2. Vyber funkciu `zapnutAutomatizaciu` a stlač **Spustiť**, povoľ prístupy (Gmail, odosielanie e-mailov, externé požiadavky).
-3. **Nasadiť → Spravovať nasadenia →** ceruzka **→ Verzia: Nová verzia → Nasadiť**. Adresa `…/exec` ostane rovnaká.
-
-### 3. Notifikácie v iPhone (widget)
-Widget v Scriptable sa obnovuje sám a pri nezaplatenej platbe pošle notifikáciu. Aby to chodilo aj vtedy, keď sa widget dlho neobnoví:
-Skratky → Automatizácia → Nová → **Čas dňa** (napr. 9:00, denne) → **Spustiť ihneď** → akcia Scriptable **Run Script** → skript Rozpočtu (v nastaveniach akcie vypni „Run In App“).
-
-### 4. Pevné platby v appke
-Nastavenia → Pevné platby: ku každej doplň text, ktorý sa objaví v platbe (názov obchodu, meno príjemcu alebo číslo účtu), deň splatnosti a ako často sa platí.
-Bez dňa splatnosti sa ďalšia splatnosť ráta mesiac (alebo štvrťrok, rok…) od poslednej platby.
+Keby som to nastavoval odznova
+V Tatra banke zapnúť B-mail e-mailom pre všetky pohyby na účte (na Gmail, pod ktorým beží skript).
+Do Apps Scriptu vložiť Code.gs, doplniť TOKEN, MAIN_ACCOUNT a SAVINGS, raz spustiť zapnutAutomatizaciu a nasadiť ako webovú aplikáciu.
+V appke v nastaveniach zadať adresu skriptu a kľúč, pri pevných platbách doplniť kľúčové slová a deň splatnosti.
+V Skratkách pridať automatizáciu, ktorá ráno spustí skript widgetu, aby notifikácie chodili spoľahlivo.
