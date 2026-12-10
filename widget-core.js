@@ -122,7 +122,7 @@ function build(B, r, family, error) {
   if (family === 'small') {
     if (due.length) {
       w.addSpacer(4);
-      const t = w.addText((due[0].state === 'overdue' ? '⚠ ' : '') + due[0].f.name + (due.length > 1 ? ' +' + (due.length - 1) : ''));
+      const t = w.addText(due[0].f.name + (due.length > 1 ? ' +' + (due.length - 1) : ''));
       t.font = Font.semiboldSystemFont(12);
       t.textColor = due[0].state === 'overdue' ? C.coral : C.amber;
       t.lineLimit = 1;
@@ -131,7 +131,7 @@ function build(B, r, family, error) {
     w.addSpacer(6);
     let rows = 0;
     for (const s of due.slice(0, 2)) {
-      const t = w.addText((s.state === 'overdue' ? '⚠ ' : '') + s.f.name + ' – ' + B.dueText(s));
+      const t = w.addText(s.f.name + ' – ' + B.dueText(s));
       t.font = Font.semiboldSystemFont(11);
       t.textColor = s.state === 'overdue' ? C.coral : C.amber;
       t.lineLimit = 1;
