@@ -209,6 +209,7 @@ var BudgetCalc = (function () {
         if (f.id === 'google' && f.keywords.indexOf('apple.com/bill') === -1) f.keywords.push('apple.com/bill');
         if (f.id === 'rd' && f.every === 1) { f.every = 3; f.remind = false; }
       });
+      if (out.ignored.indexOf('sub:revolut') === -1) out.ignored.push('sub:revolut'); // dobíjanie Revolutu bolo jednorazové
     }
     out.v = 4;
     return out;
