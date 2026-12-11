@@ -10,7 +10,8 @@ var BudgetCalc = (function () {
   var REMIND_DAYS = 3;           // koľko dní pred splatnosťou upozorniť
   var NOT_SPENDING = ['pevne', 'sporenie', 'pozicka'];
   var MONTHS = ['Január', 'Február', 'Marec', 'Apríl', 'Máj', 'Jún', 'Júl', 'August', 'September', 'Október', 'November', 'December'];
-  var PALETTE = ['#5EE0AE', '#F4C152', '#FF9F6B', '#7FB2FF', '#B79BFF', '#FF8FC7', '#6FD3E8', '#C9E265', '#9A9CC0'];
+  // Farby kategórií – zámerne bez zelenej, žltej a červenej, tie patria stavu (príjem, varovanie, prečerpanie).
+  var PALETTE = ['#7C9CFF', '#C9A77C', '#D98BB4', '#8DB0C8', '#A994E8', '#6CC3CF', '#B7B08A', '#9C8CC0', '#9A9CC0'];
   var DAY = 86400000;
 
   var DEFAULT_SETTINGS = {
@@ -219,7 +220,17 @@ var BudgetCalc = (function () {
       out.fixed.forEach(function (f) { if (f.id === 'google') { f.keywords = ['apple.com/bill']; f.day = 7; } });
       if (out.ignored.indexOf('sub:klarna beliani') === -1) out.ignored.push('sub:klarna beliani');
     }
-    out.v = 5;
+    // v6: nová paleta kategórií (oddelená od farieb stavu).
+    if (version < 6) {
+      var k = 0;
+      out.categories.forEach(function (c) {
+        if (c.id === 'ostatne') c.color = '#8A8DAE';
+        else if (c.id === 'pevne') c.color = '#6B7099';
+        else if (c.id === 'sporenie') c.color = '#6CC3CF';
+        else c.color = PALETTE[k++ % 8];
+      });
+    }
+    out.v = 6;
     return out;
   }
 
@@ -227,7 +238,7 @@ var BudgetCalc = (function () {
 
   function model(data, nowArg) {
     var now = nowArg || new Date();
-    var S = data.settings && data.settings.v >= 5 ? data.settings : normalizeSettings(data.settings, null, now);
+    var S = data.settings && data.settings.v >= 6 ? data.settings : normalizeSettings(data.settings, null, now);
     var TX = (data.tx || []).map(normalizeTx);
     var today = ymd(now);
     var thisMonth = monthKey(now);

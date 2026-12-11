@@ -213,7 +213,7 @@ function txTitle(t) {
 function catOf(t) {
   const cid = M.txCat(t);
   if (cid === 'prijem') return { id: cid, name: 'Príjem', color: 'var(--mint)' };
-  if (cid === 'pozicka') return { id: cid, name: t.amount < 0 ? 'Vráti sa' : 'Vrátené', color: '#6FD3E8' };
+  if (cid === 'pozicka') return { id: cid, name: t.amount < 0 ? 'Vráti sa' : 'Vrátené', color: '#6CC3CF' };
   const c = M.cat(cid);
   return { id: cid, name: M.isRefund(t) ? 'Vrátené · ' + c.name : c.name, color: c.color };
 }
@@ -295,7 +295,7 @@ function renderOverview() {
     <div class="acc-box">
       ${goes ? `<button data-act="toggle-goes" class="goes-head${ui.showGoes ? ' open' : ''}"><span>Do výplaty ešte odíde</span><span><b class="num">${money(goes)}</b>${ICON.chev}</span></button>
       ${ui.showGoes ? `<div class="goes-list">${items.join('')}</div>` : ''}` : '<div class="goes-head"><span>Všetky pevné platby sú zaplatené</span></div>'}
-      ${owed > 0.009 ? `<button class="goes-head owed" data-act="loan-return"><span>${esc(pretty(S.settings.loan.name))} ti má vrátiť</span><span><b class="num">${money(owed)}</b>${ICON.chev}</span></button>` : ''}
+      ${owed > 0.009 ? `<button class="goes-head owed" data-act="loan-return"><span>${esc(S.settings.loan.name.charAt(0).toUpperCase() + S.settings.loan.name.slice(1))} ti má vrátiť</span><span><b class="num">${money(owed)}</b>${ICON.chev}</span></button>` : ''}
     </div>
   </section>
   ${envelopes(d, pace)}`;
@@ -454,7 +454,7 @@ function renderTx() {
         const c = catOf(t);
         const time = t.date.slice(11, 16);
         const meta = [c.name, time !== '00:00' ? time : ''].filter(Boolean).join(' · ');
-        return `<button class="row" data-tx="${esc(t.id)}" style="--c:${color(c.color)}">
+        return `<button class="row${t.amount > 0 ? ' plus' : ''}" data-tx="${esc(t.id)}" style="--c:${color(c.color)}">
           <span class="c"></span>
           <span class="t"><b>${esc(txTitle(t))}</b><small>${SRC_ICON[t.source] ? `<i class="src">${SRC_ICON[t.source]}</i>` : ''}${esc(meta)}${t.note && !/^(platba|tpp)\s/i.test(t.note) ? ' · ' + esc(t.note) : ''}</small></span>
           <span class="a num${t.amount > 0 ? ' in' : ''}">${t.amount > 0 ? '+' : ''}${money(t.amount)}</span></button>`;

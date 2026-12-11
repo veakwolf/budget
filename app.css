@@ -501,3 +501,15 @@ html, body, button, a, input, select, textarea, label { touch-action: manipulati
 .env.idle .n, .env.idle .r { color: var(--muted); }
 .env.idle .n::before { opacity: .55; }
 .goes-head.owed { border-top: 1px solid var(--line); }
+
+/* Doladenie vzhľadu */
+.hero .big { font-size: clamp(44px, 13vw, 60px); letter-spacing: -0.025em; }
+.hero.small .big { font-size: 36px; }
+.row.plus { background: color-mix(in srgb, var(--mint) 7%, transparent); }
+.row .c { width: 8px; height: 8px; border-radius: 50%; }
+.env .n::before, .cmp-row .n::before, .chips .chip::before, .cats .chip::before, details.item > summary .dot { border-radius: 50%; }
+.sugg h3 { text-transform: none; letter-spacing: 0; font-size: 14px; }
+@media (prefers-color-scheme: light) {
+  .list, .card, .acc-box, .search, .icon-btn.sq, .alert-card { box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(23, 27, 54, .04); }
+  .row.plus { background: color-mix(in srgb, var(--mint) 6%, var(--surface)); }
+}
