@@ -20,7 +20,7 @@ const eur0 = new Intl.NumberFormat('sk-SK', { style: 'currency', currency: 'EUR'
 
 let S = load();
 let M = model();
-let ui = { tab: 'overview', month: M.currentPeriod(), filter: null };
+let ui = { tab: 'overview', month: M.currentPeriod(), filter: null, q: '' };
 let syncing = false;
 let syncAgain = false;
 let settingsDirty = false;
@@ -195,9 +195,11 @@ function render() {
   const due = M.dueList().filter(s => s.state === 'overdue').length;
   document.querySelector('[data-tab="fixed"]').classList.toggle('alert', due > 0);
   document.querySelector('.top .month').style.visibility = ui.tab === 'settings' ? 'hidden' : 'visible';
-  document.getElementById('addBtn').hidden = ui.tab === 'settings' || ui.tab === 'fixed';
-  const r = { overview: renderOverview, tx: renderTx, fixed: renderFixed, settings: renderSettings }[ui.tab];
+  document.getElementById('addBtn').hidden = ui.tab === 'settings' || ui.tab === 'fixed' || ui.tab === 'stats';
+  const r = { overview: renderOverview, tx: renderTx, fixed: renderFixed, stats: renderStats, settings: renderSettings }[ui.tab];
+  const q = document.activeElement && document.activeElement.id === 'search' ? document.activeElement.selectionStart : null;
   view.innerHTML = r();
+  if (q != null) { const el = document.getElementById('search'); if (el) { el.focus(); el.setSelectionRange(q, q); } }
 }
 
 function paceText(p) {
@@ -265,12 +267,15 @@ function renderOverview() {
     <p>Kým nie je pripojená, platby sa ukladajú len v tomto telefóne a Apple Pay sa nezapisuje automaticky.</p>
     <button class="btn primary" data-go="settings">Otvoriť nastavenia</button></div>` : '';
 
-  return `${setup}${dueBanner()}
+  const fc = isCur ? M.forecast(ui.month) : null;
+  const fcLine = fc ? `<p class="tempo ${fc.left < 0 ? 'ahead' : 'behind'}">Odhad na konci mesiaca: <b>${fc.left < 0 ? '−' : ''}${money0(Math.abs(fc.left))}</b>${fc.left < 0 ? ' v mínuse' : ' ostane'}</p>` : '';
+
+  return `${setup}${isCur ? suggestBox() : ''}${dueBanner()}
   <section class="hero">
     <p class="label">${over ? 'Prečerpané' : 'Ostáva tento mesiac'}</p>
     <p class="big${over ? ' neg' : ''}">${over ? '−' : ''}${eur0.format(Math.abs(Math.round(d.left)))}</p>
     <p class="sub">${sub}</p>
-    ${tempo}
+    ${tempo}${fcLine}
     <div class="gauge" aria-hidden="true">
       <div class="gauge-bar"><i class="g-fixed" style="width:${pf}%"></i><i class="${over ? 'g-over' : 'g-var'}" style="width:${pv}%"></i></div>
     </div>
@@ -284,16 +289,99 @@ function renderOverview() {
   <div class="envs">${envs || '<p class="hint">Nastav limity kategórií v Nastaveniach.</p>'}</div>`;
 }
 
+function suggestBox() {
+  const list = M.suggestions();
+  if (!list.length) return '';
+  return `<section class="card sugg"><h3>Návrhy</h3>${list.slice(0, 4).map(g => {
+    const text = g.type === 'fixed'
+      ? `<b>${esc(g.tx.merchant || 'Platba')} · ${money(-g.tx.amount)}</b><small>${C.dmy(g.tx.date)} – je to ${esc(g.f.name)}?</small>`
+      : `<b>${esc(g.name)} · ${money(g.amount)}</b><small>platíš už ${g.count} mesiace po sebe – pridať ako pevnú platbu?</small>`;
+    return `<div class="due-row"><span class="t">${text}</span><span class="sbtn">
+      <button class="btn small" data-sugg-no="${esc(g.id)}">Nie</button>
+      <button class="btn small primary" data-sugg-yes="${esc(g.id)}">Áno</button></span></div>`;
+  }).join('')}</section>`;
+}
+
+function suggestAction(id, yes) {
+  const g = M.suggestions().find(x => x.id === id);
+  if (!g) return;
+  const ops = [];
+  let msg = 'Dobre, už sa nebudem pýtať';
+  if (yes && g.type === 'fixed') {
+    const tx = C.normalizeTx(Object.assign({}, g.tx, { fixedId: g.f.id, category: 'pevne' }));
+    ops.push({ action: 'upsert', tx });
+    msg = learn(g.tx.merchant, 'pevne', g.f.id) || `Odškrtnuté: ${g.f.name}`;
+  } else if (yes && g.type === 'sub') {
+    S.settings.fixed.push({ id: uid(), name: g.name, amount: g.amount, keywords: [g.key], day: g.day, every: 1, remind: true });
+    msg = `${g.name} pridané medzi pevné platby`;
+  } else {
+    S.settings.ignored.push(g.id);
+  }
+  ops.push({ action: 'settings', settings: C.clone(S.settings) });
+  commit(ops);
+  toast(msg);
+}
+
+function bars(rows, max) {
+  return rows.map(r => `<div class="bar-row"><span class="bl">${esc(r.label)}</span>
+    <span class="bt"><i style="width:${max ? Math.min(100, r.value / max * 100).toFixed(1) : 0}%;background:${color(r.color || 'var(--amber)')}"></i></span>
+    <span class="bv num">${money0(r.value)}</span></div>`).join('');
+}
+
+function renderStats() {
+  const key = ui.month;
+  const hist = M.history(key, 6);
+  const shortLabel = k => C.MONTHS[Number(k.slice(5, 7)) - 1].slice(0, 3) + (k.slice(0, 4) !== String(new Date().getFullYear()) ? ' ' + k.slice(2, 4) : '');
+  const maxV = Math.max(1, ...hist.map(h => h.variable));
+  const prev = hist.filter(h => h.key !== key);
+  const cur = hist.find(h => h.key === key);
+  const isCur = key === M.currentPeriod();
+  // Porovnanie kategórií s priemerom predchádzajúcich mesiacov (pri bežiacom mesiaci prepočítané na rovnaký počet dní).
+  const scale = isCur ? M.pace(key).frac || 1 : 1;
+  const cats = S.settings.categories.filter(c => !C.NOT_SPENDING.includes(c.id)).map(c => {
+    const now = cur ? cur.byCat[c.id] || 0 : 0;
+    const avg = prev.length ? prev.reduce((a, h) => a + (h.byCat[c.id] || 0), 0) / prev.length : 0;
+    return { c, now, avg, diff: now - avg * scale };
+  }).filter(x => x.now || x.avg);
+  const catHtml = cats.map(x => {
+    const d = Math.round(x.diff);
+    const cls = !prev.length || Math.abs(d) < 3 ? '' : d > 0 ? ' up' : ' down';
+    const txt = !prev.length ? '' : Math.abs(d) < 3 ? 'ako zvyčajne' : (d > 0 ? 'o ' + money0(d) + ' viac' : 'o ' + money0(-d) + ' menej') + ' ako priemer' + (isCur ? ' k dnešku' : '');
+    return `<div class="cmp-row" style="--c:${color(x.c.color)}"><span class="n">${esc(x.c.name)}</span><span class="num">${money0(x.now)}</span>
+      <small class="${cls}">${txt}${prev.length ? ` · priemer ${money0(x.avg)}` : ''}</small></div>`;
+  }).join('');
+  const top = M.topMerchants(key, 6);
+  const maxT = Math.max(1, ...top.map(t => t.sum));
+  const res = M.reserve();
+  const saved = M.savedIn(key);
+  const resHtml = res ? `<div class="card"><h3>Rezerva ${money0(res.balance)}${res.goal ? ` z ${money0(res.goal)}` : ''}</h3>
+      ${res.goal ? `<div class="gauge-bar"><i class="g-save" style="width:${Math.max(0, Math.min(100, res.balance / res.goal * 100)).toFixed(1)}%"></i></div>` : ''}
+      <p style="margin-top:10px">Tento mesiac odložené: <b>${saved < 0 ? '−' : ''}${money(Math.abs(saved))}</b>${prev.length ? `, priemerne ${money0(prev.reduce((a, h) => a + h.saved, 0) / prev.length)} mesačne` : ''}.</p></div>`
+    : `<div class="card"><h3>Sporenie</h3><p>Tento mesiac odložené: <b>${money(saved)}</b>. Zadaj v Nastaveniach, koľko máš teraz na sporiacom účte, a appka bude rezervu počítať sama.</p></div>`;
+  return `<div class="section-h"><h2>Výdavky po mesiacoch</h2><span>bez pevných platieb</span></div>
+  <div class="card">${hist.length ? bars(hist.map(h => ({ label: shortLabel(h.key), value: h.variable, color: h.key === key ? 'var(--amber)' : 'var(--muted)' })), maxV) : '<p>Zatiaľ málo dát.</p>'}</div>
+  <div class="section-h"><h2>Kategórie</h2><span>${prev.length ? 'oproti priemeru ' + prev.length + ' mes.' : ''}</span></div>
+  <div class="list cmp">${catHtml || '<p class="hint" style="padding:12px">Zatiaľ žiadne výdavky.</p>'}</div>
+  <div class="section-h"><h2>Kde míňaš najviac</h2></div>
+  <div class="card">${top.length ? bars(top.map(t => ({ label: t.name + (t.count > 1 ? ' (' + t.count + '×)' : ''), value: t.sum })), maxT) : '<p>Zatiaľ nič.</p>'}</div>
+  <div class="section-h"><h2>Sporenie a rezerva</h2></div>
+  ${resHtml}`;
+}
+
 function renderTx() {
   const d = M.monthData(ui.month);
-  let tx = d.tx.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const q = C.norm(ui.q).trim();
+  // Pri hľadaní sa prehľadáva celá história, nielen tento mesiac.
+  let tx = (q ? S.tx : d.tx).slice().sort((a, b) => b.date.localeCompare(a.date));
+  if (q) tx = tx.filter(t => C.norm(t.merchant + ' ' + t.note + ' ' + M.cat(M.txCat(t)).name + ' ' + String(Math.abs(t.amount)).replace('.', ',')).includes(q));
   if (ui.filter) tx = tx.filter(t => M.txCat(t) === ui.filter);
+  const search = `<input class="input search" id="search" type="search" placeholder="Hľadať v celej histórii (obchod, poznámka, suma)" value="${esc(ui.q)}" autocomplete="off">`;
   const chipList = [{ id: '', name: 'Všetko' }].concat(S.settings.categories, [{ id: 'prijem', name: 'Príjmy' }]);
   const chips = chipList.map(c => `<button class="chip${(ui.filter || '') === c.id ? ' on' : ''}" data-filter="${esc(c.id)}">${esc(c.name)}</button>`).join('');
 
   if (!tx.length) {
-    return `<div class="filter">${chips}</div><div class="empty"><b>Zatiaľ tu nič nie je</b>
-      ${ui.filter ? 'V tejto kategórii tento mesiac nemáš žiadne platby.' : 'Platby cez Apple Pay a B-mail z banky sa sem zapíšu samy. Ostatné pridáš tlačidlom +.'}</div>`;
+    return `${search}<div class="filter">${chips}</div><div class="empty"><b>Zatiaľ tu nič nie je</b>
+      ${q ? 'Nič som nenašiel.' : ui.filter ? 'V tejto kategórii tento mesiac nemáš žiadne platby.' : 'Platby cez Apple Pay a B-mail z banky sa sem zapíšu samy. Ostatné pridáš tlačidlom +.'}</div>`;
   }
   const groups = {};
   tx.forEach(t => { const k = t.date.slice(0, 10); (groups[k] = groups[k] || []).push(t); });
@@ -304,17 +392,19 @@ function renderTx() {
     return `<div class="day"><span>${esc(dayLabel(k))}</span><span class="num">${daySum ? money(daySum) : ''}</span></div>
       <div class="list">${rows.map(t => {
         const cid = M.txCat(t);
-        const c = cid === 'prijem' ? { name: 'Príjem', color: 'var(--mint)' } : M.cat(cid);
+        const c = Object.assign({}, cid === 'prijem' ? { name: 'Príjem', color: 'var(--mint)' } : M.cat(cid));
+        if (M.isRefund(t)) c.name = 'Vrátené – ' + M.cat(cid).name;
         const fx = cid === 'pevne' ? M.fixedFor(t) : null;
         const time = t.date.slice(11, 16);
         const meta = [fx ? fx.name : c.name, time !== '00:00' ? time : '', SOURCES[t.source] || ''].filter(Boolean).join(', ');
         return `<button class="row" data-tx="${esc(t.id)}" style="--c:${color(c.color)}">
           <span class="c"></span>
           <span class="t"><b>${esc(t.merchant || c.name)}</b><small>${esc(meta)}${t.note ? ' – ' + esc(t.note) : ''}</small></span>
-          <span class="a${cid === 'prijem' ? ' in' : ''}">${t.amount > 0 ? '+' : ''}${money(t.amount)}</span></button>`;
+          <span class="a${t.amount > 0 ? ' in' : ''}">${t.amount > 0 ? '+' : ''}${money(t.amount)}</span></button>`;
       }).join('')}</div>`;
   }).join('');
-  return `<div class="filter">${chips}</div>${html}`;
+  const sum = q ? `<p class="hint">Nájdené: ${tx.length}, spolu ${money(tx.reduce((a, t) => a + t.amount, 0))}</p>` : '';
+  return `${search}<div class="filter">${chips}</div>${sum}${html}`;
 }
 
 function renderFixed() {
@@ -409,8 +499,17 @@ function renderSettings() {
   <div class="btns"><button class="btn small" data-act="add-inc">Pridať príjem</button></div>
   <label class="field" style="margin-top:14px"><span>Nový mesiac začne, keď príde príjem aspoň (€)</span>
     <input class="input num" inputmode="decimal" value="${String(s.salaryMin).replace('.', ',')}" data-salarymin></label>
+  <label class="field"><span>Výplata prichádza od (text z platby, podľa neho začne nový mesiac)</span>
+    <input class="input" value="${esc(s.salaryFrom)}" data-salaryfrom></label>
   <label class="field"><span>Náhradný deň výplaty (ak výplata nie je zapísaná)</span>
     <input class="input num" inputmode="numeric" value="${s.payday}" data-payday></label>
+
+  <div class="section-h"><h2>Rezerva</h2></div>
+  <p class="hint">Zadaj, koľko máš teraz na sporiacom účte. Ďalej to appka počíta sama z presunov na sporenie a späť.</p>
+  <label class="field"><span>Na sporiacom účte teraz (€)${s.reserve.from ? ' – zadané ' + C.dmy(s.reserve.from) : ''}</span>
+    <input class="input num" inputmode="decimal" value="${s.reserve.from ? String(s.reserve.start).replace('.', ',') : ''}" data-resstart></label>
+  <label class="field"><span>Cieľ rezervy (€)</span>
+    <input class="input num" inputmode="decimal" value="${s.reserve.goal ? String(s.reserve.goal).replace('.', ',') : ''}" data-resgoal></label>
 
   <div class="section-h"><h2>Dáta</h2></div>
   <div class="btns">
@@ -453,6 +552,13 @@ function openSheet(tx) {
         <option value="">Nie je pevná platba</option>
         ${S.settings.fixed.map(f => `<option value="${esc(f.id)}"${fx === f ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}
       </select></label>` : ''}
+    </div>
+    <div class="in-only" ${income ? '' : 'hidden'}>
+      <label class="field"><span>Druh príjmu</span><select class="input" id="fRefund">
+        <option value="">Príjem (výplata a pod.)</option>
+        ${S.settings.categories.filter(c => !C.NOT_SPENDING.includes(c.id)).map(c => `<option value="${esc(c.id)}"${tx && M.isRefund(tx) && tx.category === c.id ? ' selected' : ''}>Vrátené peniaze – ${esc(c.name)}</option>`).join('')}
+        <option value="sporenie"${tx && tx.amount > 0 && tx.category === 'sporenie' ? ' selected' : ''}>Zo sporiaceho účtu</option>
+      </select></label>
     </div>
     <label class="field"><span>Dátum</span><input class="input" type="datetime-local" id="fDate" value="${esc(editing.date.slice(0, 16))}"></label>
     <label class="field"><span>Poznámka</span><input class="input" id="fNote" value="${esc(editing.note)}"></label>
@@ -502,6 +608,7 @@ sheet.addEventListener('click', e => {
     sheet.dataset.kind = k.dataset.kind;
     sheet.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b === k));
     sheet.querySelector('.out-only').hidden = k.dataset.kind === 'in';
+    sheet.querySelector('.in-only').hidden = k.dataset.kind !== 'in';
     return;
   }
   const p = e.target.closest('[data-pick]');
@@ -557,7 +664,7 @@ sheet.addEventListener('submit', e => {
     date: document.getElementById('fDate').value || nowLocal(),
     note: document.getElementById('fNote').value.trim(),
     // Pri úprave bez zmeny kategórie nechaj pôvodnú (aby platba naďalej sledovala kľúčové slová).
-    category: income ? 'prijem' : fixedId ? 'pevne' : (editing.picked || isNew) ? editing.category : (S.tx.find(t => t.id === editing.id) || editing).category
+    category: income ? (document.getElementById('fRefund').value || 'prijem') : fixedId ? 'pevne' : (editing.picked || isNew) ? editing.category : (S.tx.find(t => t.id === editing.id) || editing).category
   });
   delete tx.picked; delete tx.origCat;
   if (!income) {
@@ -630,6 +737,8 @@ view.addEventListener('click', e => {
   if (row) { const tx = S.tx.find(x => x.id === row.dataset.tx); if (tx) openSheet(tx); return; }
   const go = t.closest('[data-go]');
   if (go) { ui.tab = go.dataset.go; render(); return; }
+  const sy = t.closest('[data-sugg-yes],[data-sugg-no]');
+  if (sy) { suggestAction(sy.dataset.suggYes || sy.dataset.suggNo, !!sy.dataset.suggYes); return; }
   const mp = t.closest('[data-markpaid]');
   if (mp) {
     markPaid(mp.dataset.markpaid, M.currentPeriod());
@@ -664,6 +773,7 @@ view.addEventListener('click', e => {
 
 function onSettingsInput(e) {
   const el = e.target, d = el.dataset, s = S.settings;
+  if (el.id === 'search') { ui.q = el.value; render(); return; }
   const find = (arr, id) => arr.find(x => x.id === id) || {};
   const list = v => v.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
   if (d.catName) find(s.categories, d.catName).name = el.value;
@@ -679,6 +789,9 @@ function onSettingsInput(e) {
   else if (d.incAmt) find(s.income, d.incAmt).amount = C.parseMoney(el.value);
   else if ('salarymin' in d) { s.salaryMin = C.parseMoney(el.value) || C.SALARY_MIN; }
   else if ('remindday' in d) { const n = Math.round(C.parseMoney(el.value)); s.remindDay = n >= 1 && n <= 28 ? n : 15; }
+  else if ('salaryfrom' in d) { s.salaryFrom = el.value.trim(); }
+  else if ('resstart' in d) { s.reserve.start = C.parseMoney(el.value); s.reserve.from = C.ymd(new Date()); }
+  else if ('resgoal' in d) { s.reserve.goal = C.parseMoney(el.value); }
   else if ('payday' in d) { s.payday = Math.min(28, Math.max(1, Math.round(C.parseMoney(el.value)) || 9)); }
   else return;
   // Uloží sa bez prekreslenia, aby písanie neskákalo.

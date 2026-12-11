@@ -337,7 +337,7 @@ function checkBankMail_() {
     const settings = readSettings_();
     const sh = txSheet_();
     const threads = GmailApp.search('from:b-mail@tatrabanka.sk newer_than:7d', 0, 50);
-    let all = null;
+    let all = null, gotIncome = false;
     threads.forEach(function (th) {
       th.getMessages().forEach(function (msg) {
         const b = parseBmail_(msg.getSubject(), msg.getPlainBody());
@@ -370,6 +370,7 @@ function checkBankMail_() {
         else if (!b.debit) category = 'prijem';
         else category = categorize_(merchant + ' ' + b.desc, settings);
 
+        if (!b.debit && !toSavings) gotIncome = true;
         upsertTx_({
           id: id,
           date: b.date,
@@ -382,7 +383,62 @@ function checkBankMail_() {
       });
     });
     props.setProperty('matchedApplePay', JSON.stringify(used.slice(-300)));
+    if (gotIncome) { try { mesacnySuhrn_(); } catch (err) { Logger.log('Súhrn: ' + err.message); } }
   }
+}
+
+/* Keď príde výplata, pošle súhrn mesiaca, ktorý práve skončil (raz za mesiac). */
+function mesacnySuhrn_() {
+  const B = rozpocetCalc_();
+  const M = B.model({ tx: readTx_(), settings: readSettings_() }, new Date());
+  const cur = M.currentPeriod();
+  if (!M.salaryAt(cur)) return;
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('suhrnOdoslany') === cur) return;
+  const key = B.shiftMonth(cur, -1);
+  const d = M.monthData(key);
+  const eur = function (n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' €'; };
+  const lines = [];
+  lines.push('Mesiac ' + M.monthLabel(key));
+  lines.push('');
+  lines.push('Príjem: ' + eur(d.incomeLogged));
+  lines.push('Pevné platby: ' + eur(d.fixed));
+  lines.push('Ostatné výdavky: ' + eur(d.variable));
+  lines.push((d.incomeLogged - d.fixed - d.variable >= 0 ? 'Ostalo: ' : 'Prečerpané: ') + eur(Math.abs(d.incomeLogged - d.fixed - d.variable)));
+  lines.push('Odložené na sporenie: ' + eur(M.savedIn(key)));
+  const res = M.reserve();
+  if (res) lines.push('Rezerva: ' + eur(res.balance) + (res.goal ? ' z ' + eur(res.goal) : ''));
+  lines.push('');
+  lines.push('Obálky:');
+  const hist = M.history(key, 4).filter(function (h) { return h.key !== key; });
+  M.settings.categories.forEach(function (c) {
+    if (B.NOT_SPENDING.indexOf(c.id) > -1) return;
+    const spent = d.byCat[c.id] || 0;
+    if (!spent && !c.limit) return;
+    const avg = hist.length ? hist.reduce(function (a, h) { return a + (h.byCat[c.id] || 0); }, 0) / hist.length : null;
+    lines.push('• ' + c.name + ': ' + eur(spent) + (c.limit ? ' z ' + eur(c.limit) + (spent > c.limit ? ' – NAD LIMIT' : '') : '') +
+      (avg != null ? ' (priemer ' + eur(avg) + ')' : ''));
+  });
+  const top = M.topMerchants(key, 5);
+  if (top.length) {
+    lines.push('');
+    lines.push('Najviac si minul:');
+    top.forEach(function (t) { lines.push('• ' + t.name + ': ' + eur(t.sum) + (t.count > 1 ? ' (' + t.count + '×)' : '')); });
+  }
+  const unpaid = d.fixedItems.filter(function (f) { return !M.paidInPeriod(f, key); });
+  if (unpaid.length) {
+    lines.push('');
+    lines.push('Pevné platby, ktoré som nenašiel: ' + unpaid.map(function (f) { return f.name; }).join(', '));
+  }
+  const sug = M.suggestions();
+  if (sug.length) {
+    lines.push('');
+    lines.push('V appke čaká ' + sug.length + (sug.length === 1 ? ' návrh' : sug.length < 5 ? ' návrhy' : ' návrhov') + ' na potvrdenie.');
+  }
+  lines.push('');
+  lines.push(APP_URL);
+  GmailApp.sendEmail(mojEmail_(), 'Rozpočet: súhrn za ' + M.monthLabel(key), lines.join('\n'));
+  props.setProperty('suhrnOdoslany', cur);
 }
 
 /* ---------- Automatizácia: spusti raz ručne (▶ Spustiť) ---------- */
@@ -458,12 +514,12 @@ function mojEmail_() {
 /* Spoločné výpočty z appky (calc.js na GitHube), aby skript, appka aj widget počítali rovnako. */
 function rozpocetCalc_() {
   const cache = CacheService.getScriptCache();
-  let code = cache.get('rozpocetCalc3');
+  let code = cache.get('rozpocetCalc4');
   if (!code) {
     try {
       code = UrlFetchApp.fetch(CALC_URL + '?t=' + Date.now(), { muteHttpExceptions: true }).getContentText();
       if (!/var BudgetCalc/.test(code)) throw new Error('neúplný calc.js');
-      cache.put('rozpocetCalc3', code, 3 * 3600);
+      cache.put('rozpocetCalc4', code, 3 * 3600);
       zalohaUloz_(code);
     } catch (err) {
       code = zalohaNacitaj_();
