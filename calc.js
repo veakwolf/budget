@@ -211,7 +211,12 @@ var BudgetCalc = (function () {
       });
       if (out.ignored.indexOf('sub:revolut') === -1) out.ignored.push('sub:revolut'); // dobíjanie Revolutu bolo jednorazové
     }
-    out.v = 4;
+    // v5: Google One len cez Apple 7. dňa, Klarna splatená.
+    if (version < 5) {
+      out.fixed.forEach(function (f) { if (f.id === 'google') { f.keywords = ['apple.com/bill']; f.day = 7; } });
+      if (out.ignored.indexOf('sub:klarna beliani') === -1) out.ignored.push('sub:klarna beliani');
+    }
+    out.v = 5;
     return out;
   }
 
@@ -219,7 +224,7 @@ var BudgetCalc = (function () {
 
   function model(data, nowArg) {
     var now = nowArg || new Date();
-    var S = data.settings && data.settings.v >= 4 ? data.settings : normalizeSettings(data.settings, null, now);
+    var S = data.settings && data.settings.v >= 5 ? data.settings : normalizeSettings(data.settings, null, now);
     var TX = (data.tx || []).map(normalizeTx);
     var today = ymd(now);
     var thisMonth = monthKey(now);
@@ -673,7 +678,12 @@ var BudgetCalc = (function () {
       TX.forEach(function (t) {
         if (!(t.amount < 0) || t.date.slice(0, 10) < since || t.fixedId || fixedFor(t)) return;
         if (txCat(t) === 'sporenie' || ign['tx:' + t.id]) return;
-        var f = S.fixed.filter(function (f) { return f.amount > 0 && !f.auto && Math.abs(fixedAmt(f) + t.amount) < 0.005; })[0];
+        // Len ak tá pevná platba v tom mesiaci ešte neprišla (inak je to iný nákup s rovnakou sumou).
+        var month = t.date.slice(0, 7);
+        var f = S.fixed.filter(function (f) {
+          return f.amount > 0 && !f.auto && Math.abs(fixedAmt(f) + t.amount) < 0.005 &&
+            !paymentsFor(f).some(function (p) { return p.tx && p.date.slice(0, 7) === month; });
+        })[0];
         if (f) out.push({ type: 'fixed', id: 'tx:' + t.id, tx: t, f: f, key: merchantKey(t.merchant) });
       });
       // Ten istý obchod sa pýta len raz (najnovšia platba).
