@@ -228,7 +228,19 @@ var BudgetCalc = (function () {
       });
       // Viac platieb s rovnakým príjemcom (nájom a garáž mestu): vyhrá tá s najbližšou sumou.
       hits.sort(function (a, b) { return Math.abs(a.amount + t.amount) - Math.abs(b.amount + t.amount); });
-      return (fixedCache[t.id] = hits[0] || null);
+      // Dve rovnaké platby (dve garáže po 32,06 € mestu): v jednom mesiaci každá platba patrí inej položke.
+      var best = hits[0] || null;
+      if (best) {
+        var d0 = Math.abs(best.amount + t.amount);
+        var ties = hits.filter(function (f) { return Math.abs(Math.abs(f.amount + t.amount) - d0) < 0.005; });
+        if (ties.length > 1) {
+          var month = t.date.slice(0, 7);
+          var taken = TX.filter(function (o) { return o.id !== t.id && o.date.slice(0, 7) === month && o.date < t.date + (o.id < t.id ? '~' : '') && o.amount < 0; })
+            .map(function (o) { return fixedCache[o.id] !== undefined ? fixedCache[o.id] : fixedFor(o); });
+          best = ties.filter(function (f) { return taken.indexOf(f) === -1; })[0] || best;
+        }
+      }
+      return (fixedCache[t.id] = best);
     }
 
     // Vrátené peniaze (napr. refundácia, niekto ti vráti za predplatné): príjem s kategóriou výdavku.
