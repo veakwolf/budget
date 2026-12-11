@@ -209,7 +209,7 @@ var BudgetCalc = (function () {
         if (c.id === 'pevne' && !c.keywords.length) continue;
         for (var j = 0; j < c.keywords.length; j++) {
           var k = norm(c.keywords[j]).trim();
-          if (k && m.indexOf(k) > -1) return c.id;
+          if (k && (m.indexOf(k) > -1 || (/\d{6,}/.test(k) && m.replace(/\s/g, '').indexOf(k.replace(/\s/g, '')) > -1))) return c.id;
         }
       }
       return 'ostatne';
@@ -262,7 +262,8 @@ var BudgetCalc = (function () {
       var explicit = catById[t.category] ? t.category : null;
       if (explicit && explicit !== 'ostatne') return explicit;
       if (fixedFor(t)) return 'pevne';
-      if (explicit) return explicit;
+      // „Ostatné“ je len predvolená kategória – ak text sedí na sporenie alebo inú obálku, vyhrá ona.
+      if (explicit && explicit !== 'ostatne') return explicit;
       return guessCategory(t.merchant + ' ' + t.note);
     }
 
@@ -289,6 +290,11 @@ var BudgetCalc = (function () {
       var from = periodStart(key), to = periodEnd(key);
       return function (dateStr) { var d = String(dateStr).slice(0, 16); return d >= from && d < to; };
     }
+    // Pevné platby a sporenie sa rátajú po dňoch: trvalý príkaz v deň výplaty (aj ráno pred ňou) patrí do nového mesiaca.
+    function inPeriodDay(key) {
+      var from = periodStart(key).slice(0, 10), end = periodEnd(key), to = end.slice(0, 10);
+      return function (dateStr) { var d = String(dateStr).slice(0, 10); return d >= from && (end === '9999-12-31' || d < to); };
+    }
     // Výplata mala prísť (náhradný deň už bol), ale zatiaľ nie je zapísaná.
     function waitingSalary(key) {
       return key === currentPeriod() && !salaryAt(shiftMonth(key, 1)) && today >= expectedEnd(key).slice(0, 10);
@@ -314,6 +320,12 @@ var BudgetCalc = (function () {
         if (d < bestD) { bestD = d; best = c; }
       }
       return best;
+    }
+
+    // Suma pevnej platby podľa poslednej skutočnej platby (za posledné 4 mesiace), inak podľa nastavenia.
+    function fixedAmt(f) {
+      var pays = paymentsFor(f).filter(function (p) { return p.tx && daysBetween(p.date, today) <= 120; });
+      return pays.length ? Math.round(-pays[pays.length - 1].tx.amount * 100) / 100 : f.amount;
     }
 
     // Dni, keď banka strhla automatickú platbu (deň splatnosti, bez dňa posledný deň mesiaca), za posledný rok až po dnes.
@@ -390,8 +402,8 @@ var BudgetCalc = (function () {
     }
 
     function paidInPeriod(f, key) {
-      var inside = inPeriod(key);
-      var hits = paymentsFor(f).filter(function (p) { return inside(p.date + 'T12:00') || p.manual === key; });
+      var inside = inPeriodDay(key);
+      var hits = paymentsFor(f).filter(function (p) { return inside(p.date) || p.manual === key; });
       return hits.length ? hits[hits.length - 1] : null;
     }
 
@@ -420,7 +432,7 @@ var BudgetCalc = (function () {
       // Kým nepríde celý príjem, počíta sa s očakávaným (drobné príjmy ho neprepíšu).
       var income = Math.max(incomeLogged, incomeExpected);
       var fixedItems = S.fixed.filter(function (f) { return fixedInPeriod(f, key); });
-      var fixed = fixedItems.reduce(function (a, f) { return a + f.amount; }, 0);
+      var fixed = fixedItems.reduce(function (a, f) { return a + fixedAmt(f); }, 0);
       var byCat = {};
       var variable = 0;
       tx.forEach(function (t) {
@@ -436,7 +448,8 @@ var BudgetCalc = (function () {
         variable -= t.amount;
       });
       // Sporenie (trvalý príkaz) nie sú peniaze na míňanie: počíta sa aspoň mesačný cieľ, aj kým presun nepríde.
-      var savedNow = tx.filter(function (t) { return t.category === 'sporenie' || (t.amount < 0 && txCat(t) === 'sporenie'); })
+      var insideDay = inPeriodDay(key);
+      var savedNow = TX.filter(function (t) { return insideDay(t.date) && isSavings(t); })
         .reduce(function (a, t) { return a - t.amount; }, 0);
       var saving = Math.max(S.reserve.monthly || 0, savedNow, 0);
       return { saving: saving, saved: savedNow, tx: tx, income: income, incomeLogged: incomeLogged, incomeExpected: incomeExpected, fixed: fixed, fixedItems: fixedItems,
@@ -533,7 +546,7 @@ var BudgetCalc = (function () {
     /* Sporenie: presuny na sporiaci účet mínus presuny späť. */
     function isSavings(t) { return t.category === 'sporenie' || (t.amount < 0 && txCat(t) === 'sporenie'); }
     function savedIn(key) {
-      var inside = inPeriod(key);
+      var inside = inPeriodDay(key);
       return TX.filter(function (t) { return inside(t.date) && isSavings(t); }).reduce(function (a, t) { return a - t.amount; }, 0);
     }
     function reserve() {
@@ -558,7 +571,7 @@ var BudgetCalc = (function () {
       var key = currentPeriod();
       var d = monthData(key);
       var unpaid = d.fixedItems.filter(function (f) { return !paidInPeriod(f, key); });
-      var fixedLeft = unpaid.reduce(function (a, f) { return a + f.amount; }, 0);
+      var fixedLeft = unpaid.reduce(function (a, f) { return a + fixedAmt(f); }, 0);
       var saveLeft = Math.max(0, d.saving - d.saved);
       var free = now - fixedLeft - saveLeft;
       var dl = daysLeft(key);
@@ -605,7 +618,7 @@ var BudgetCalc = (function () {
     }
 
     return {
-      account: account, forecast: forecast, history: history, topMerchants: topMerchants, savedIn: savedIn, reserve: reserve, suggestions: suggestions,
+      account: account, forecast: forecast, fixedAmt: fixedAmt, history: history, topMerchants: topMerchants, savedIn: savedIn, reserve: reserve, suggestions: suggestions,
       isRefund: isRefund, isSalary: isSalary,
       settings: S, tx: TX, today: today,
       cat: cat, guessCategory: guessCategory, txCat: txCat, fixedFor: fixedFor, isIncome: isIncome,

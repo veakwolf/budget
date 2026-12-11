@@ -149,11 +149,19 @@ function setSheet_() {
 
 function readSettings_() {
   const raw = setSheet_().getRange('A2').getValue();
+  let s;
   try {
-    return raw ? JSON.parse(raw) : SEED;
+    s = raw ? JSON.parse(raw) : SEED;
   } catch (err) {
-    return SEED;
+    s = SEED;
   }
+  // Presuny na sporiaci účet appka spozná podľa jeho čísla (aj staršie platby zapísané ako Ostatné).
+  const sav = (s.categories || []).filter(function (c) { return c.id === 'sporenie'; })[0];
+  if (sav && SAVINGS && !/^SEM_/.test(SAVINGS)) {
+    sav.keywords = sav.keywords || [];
+    if (sav.keywords.indexOf(SAVINGS) === -1) sav.keywords.push(SAVINGS);
+  }
+  return s;
 }
 
 function saveSettings_(settings) {
@@ -347,7 +355,8 @@ function checkBankMail_() {
         if (findRow_(sh, id) > 0) return;                        // už spracované (aj ak si ho zmazal)
 
         const isTransfer = /^platba/i.test(b.desc) || !!b.party;
-        const toSavings = SAVINGS && (b.desc.indexOf(SAVINGS) > -1 || b.party.indexOf(SAVINGS) > -1);
+        const digits = function (x) { return String(x || '').replace(/\D/g, ''); };
+        const toSavings = SAVINGS && (digits(b.desc).indexOf(SAVINGS) > -1 || digits(b.party).indexOf(SAVINGS) > -1);
 
         // Platba kartou, ktorú už zapísalo Apple Pay → nezapisovať druhýkrát.
         if (b.debit && !isTransfer) {

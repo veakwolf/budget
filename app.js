@@ -280,7 +280,7 @@ function renderOverview() {
     const goes = acc.fixedLeft + acc.saveLeft;
     const items = acc.unpaid.map(f => {
       const st = M.fixedStatus(f);
-      return `<div class="goes-row"><span>${esc(f.name)}<small>${st.next ? (st.state === 'overdue' ? 'po splatnosti od ' : 'splatné ') + C.dmy(st.next) : ''}</small></span><b class="num">${money(f.amount)}</b></div>`;
+      return `<div class="goes-row"><span>${esc(f.name)}<small>${st.next ? (st.state === 'overdue' ? 'po splatnosti od ' : 'splatné ') + C.dmy(st.next) : ''}</small></span><b class="num">${money(M.fixedAmt(f))}</b></div>`;
     });
     if (acc.saveLeft) items.push(`<div class="goes-row"><span>Sporenie<small>zvyšok do ${money0(S.settings.reserve.monthly)}</small></span><b class="num">${money(acc.saveLeft)}</b></div>`);
     lines.push(`<div class="acc-box"><div class="acc-line">
@@ -485,12 +485,13 @@ function renderFixed() {
       if (x.every > 1) line += ' · ' + EVERY[x.every];
     } else line = counted ? 'platba sa nenašla' : 'v tomto mesiaci nebola splatná';
     const html = `<button class="check${cls}${paid ? ' done' : ''}" data-paid="${esc(x.id)}" aria-pressed="${!!paid}">
-      <span class="box">${paid ? ICON_CHECK : ''}</span><span class="nm">${esc(x.name)}<small>${esc(line)}</small></span><span class="am num">${money(x.amount)}</span></button>`;
+      <span class="box">${paid ? ICON_CHECK : ''}</span><span class="nm">${esc(x.name)}<small>${esc(line)}</small></span><span class="am num">${money(paid && paid.tx ? -paid.tx.amount : M.fixedAmt(x))}</span></button>`;
     return { x, paid, counted, st, html };
   });
   const relevant = items.filter(i => i.counted || i.paid);
-  const total = relevant.reduce((a, i) => a + i.x.amount, 0);
-  const done = items.filter(i => i.paid).reduce((a, i) => a + i.x.amount, 0);
+  const amt = i => i.paid && i.paid.tx ? -i.paid.tx.amount : M.fixedAmt(i.x);
+  const total = relevant.reduce((a, i) => a + amt(i), 0);
+  const done = items.filter(i => i.paid).reduce((a, i) => a + amt(i), 0);
   const waiting = items.filter(i => !i.paid && (i.counted || isCur)).sort((a, b) => (a.st.daysTo == null ? 99 : a.st.daysTo) - (b.st.daysTo == null ? 99 : b.st.daysTo));
   const paidList = items.filter(i => i.paid);
   return `<section class="hero small">
