@@ -71,7 +71,9 @@ function compute(B, data) {
     .filter(c => B.NOT_SPENDING.indexOf(c.id) < 0 && c.limit > 0)
     .map(c => ({ name: c.name, color: c.color, limit: c.limit, left: c.limit - (d.byCat[c.id] || 0), pace: pace.envs[c.id] }))
     .sort((a, b) => a.left / a.limit - b.left / b.limit);
-  return { m, left: d.left, perDay: dl > 0 ? d.left / dl : 0, waiting: m.waitingSalary(key), frac: pace.frac, envs, due: m.dueList() };
+  const acc = m.account ? m.account() : null;
+  const left = acc ? acc.free : d.left;
+  return { m, left, perDay: dl > 0 ? left / dl : 0, waiting: m.waitingSalary(key), frac: pace.frac, envs, due: m.dueList() };
 }
 
 function bar(stack, ratio, color, width, marker) {
@@ -97,7 +99,7 @@ function build(B, r, family, error) {
   w.setPadding(14, 14, 12, 14);
   w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
 
-  const label = w.addText(error ? 'Rozpočet' : 'Ostáva tento mesiac');
+  const label = w.addText(error ? 'Rozpočet' : 'Môžeš minúť do výplaty');
   label.font = Font.mediumSystemFont(12);
   label.textColor = C.muted;
 
