@@ -264,48 +264,35 @@ function renderOverview() {
     </section>${envelopes(d, null)}`;
   }
   const acc = M.account();
-  const dl = M.daysLeft(ui.month);
   const pace = M.pace(ui.month);
   const waiting = M.waitingSalary(ui.month);
-  const main = acc ? acc.free : d.left;
-  const neg = main < 0;
-  let sub;
-  if (waiting) sub = `Výplata mala prísť ${C.dmy(M.expectedEnd(ui.month))}, zatiaľ ju nevidím.`;
-  else if (dl > 0 && !neg) sub = `<b>${money(main / dl)}</b> na deň · ${dni(dl)} do výplaty`;
-  else if (neg) sub = `Si o ${money(-main)} v mínuse.`;
-  else sub = '';
-
-  const lines = [];
-  if (acc) {
-    const goes = acc.fixedLeft + acc.saveLeft;
-    const items = acc.unpaid.map(f => {
-      const st = M.fixedStatus(f);
-      return `<div class="goes-row"><span>${esc(f.name)}<small>${st.next ? (st.state === 'overdue' ? 'po splatnosti od ' : 'splatné ') + C.dmy(st.next) : ''}</small></span><b class="num">${money(M.fixedAmt(f))}</b></div>`;
-    });
-    if (acc.saveLeft) items.push(`<div class="goes-row"><span>Sporenie<small>zvyšok do ${money0(S.settings.reserve.monthly)}</small></span><b class="num">${money(acc.saveLeft)}</b></div>`);
-    lines.push(`<div class="acc-box"><div class="acc-line">
-      <button data-act="balance"><span>Na účte <b>${money(acc.now)}</b></span></button>
-      ${goes ? `<button data-act="toggle-goes" class="goes${ui.showGoes ? ' open' : ''}">ešte odíde ${money(goes)}${ICON.chev}</button>` : '<span>všetko zaplatené</span>'}
-    </div>${goes && ui.showGoes ? `<div class="goes-list">${items.join('')}</div>` : ''}</div>`);
-  } else {
-    lines.push(`<button class="acc-line empty" data-act="balance"><span>Zadaj stav účtu, číslo bude presnejšie</span>${ICON.chev}</button>`);
+  if (!acc) {
+    return `${setupCard()}${suggestBox()}${dueBanner()}
+    <section class="hero">
+      <p class="label">Na účte</p>
+      <button class="acc-line empty" data-act="balance"><span>Zadaj stav účtu z aplikácie banky, ďalej sa bude počítať sám</span>${ICON.chev}</button>
+    </section>${envelopes(d, pace)}`;
   }
+  const goes = acc.fixedLeft + acc.saveLeft;
+  const items = acc.unpaid.map(f => {
+    const st = M.fixedStatus(f);
+    return `<div class="goes-row"><span>${esc(f.name)}<small>${st.next ? (st.state === 'overdue' ? 'po splatnosti od ' : 'splatné ') + C.dmy(st.next) : ''}</small></span><b class="num">${money(M.fixedLeftIn(f, ui.month))}</b></div>`;
+  });
+  if (acc.saveLeft) items.push(`<div class="goes-row"><span>Sporenie<small>trvalý príkaz</small></span><b class="num">${money(acc.saveLeft)}</b></div>`);
   const all = pace.all && pace.frac < 1 && pace.all.state === 'ahead' ? pace.all : null;
-  const fc = M.forecast(ui.month);
-  let note = '';
-  if (all) note = `Míňaš rýchlejšie, než je plán, o <b>${money0(all.diff)}</b>.`;
-  else if (fc) {
-    const fcLeft = acc ? acc.free - (fc.variable - d.variable) : fc.left;
-    note = fcLeft < 0 ? `Pri tomto tempe budeš pri výplate v mínuse asi <b>${money0(-fcLeft)}</b>.` : `Pri tomto tempe ti do výplaty ostane asi <b>${money0(fcLeft)}</b>.`;
-  }
-
+  const neg = acc.now < 0;
   return `${setupCard()}${suggestBox()}${dueBanner()}
   <section class="hero">
-    <p class="label">${neg ? 'Prečerpané' : 'Môžeš minúť do výplaty'}</p>
-    <p class="big${neg ? ' neg' : ''}">${neg ? '−' : ''}${money0(Math.abs(main))}</p>
-    ${sub ? `<p class="sub">${sub}</p>` : ''}
-    ${note ? `<p class="note${all ? ' warn' : ''}">${note}</p>` : ''}
-    ${lines.join('')}
+    <button class="hero-btn" data-act="balance" aria-label="Upraviť stav účtu">
+      <p class="label">Na účte</p>
+      <p class="big${neg ? ' neg' : ''}">${neg ? '−' : ''}${money0(Math.abs(acc.now))}</p>
+    </button>
+    ${waiting ? `<p class="sub">Výplata mala prísť ${C.dmy(M.expectedEnd(ui.month))}, zatiaľ ju nevidím.</p>` : ''}
+    ${all ? `<p class="note warn">Míňaš rýchlejšie, než je plán, o <b>${money0(all.diff)}</b>.</p>` : ''}
+    <div class="acc-box">
+      ${goes ? `<button data-act="toggle-goes" class="goes-head${ui.showGoes ? ' open' : ''}"><span>Do výplaty ešte odíde</span><span><b class="num">${money(goes)}</b>${ICON.chev}</span></button>
+      ${ui.showGoes ? `<div class="goes-list">${items.join('')}</div>` : ''}` : '<div class="goes-head"><span>Všetky pevné platby sú zaplatené</span></div>'}
+    </div>
   </section>
   ${envelopes(d, pace)}`;
 }

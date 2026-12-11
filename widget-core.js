@@ -72,8 +72,8 @@ function compute(B, data) {
     .map(c => ({ name: c.name, color: c.color, limit: c.limit, left: c.limit - (d.byCat[c.id] || 0), pace: pace.envs[c.id] }))
     .sort((a, b) => a.left / a.limit - b.left / b.limit);
   const acc = m.account ? m.account() : null;
-  const left = acc ? acc.free : d.left;
-  return { m, left, perDay: dl > 0 ? left / dl : 0, waiting: m.waitingSalary(key), frac: pace.frac, envs, due: m.dueList() };
+  const left = acc ? acc.now : d.left;
+  return { m, acc: !!acc, goes: acc ? acc.fixedLeft + acc.saveLeft : 0, left, perDay: dl > 0 ? left / dl : 0, waiting: m.waitingSalary(key), frac: pace.frac, envs, due: m.dueList() };
 }
 
 function bar(stack, ratio, color, width, marker) {
@@ -99,7 +99,7 @@ function build(B, r, family, error) {
   w.setPadding(14, 14, 12, 14);
   w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
 
-  const label = w.addText(error ? 'Rozpočet' : 'Môžeš minúť do výplaty');
+  const label = w.addText(error ? 'Rozpočet' : (r && r.acc ? 'Na účte' : 'Ostáva tento mesiac'));
   label.font = Font.mediumSystemFont(12);
   label.textColor = C.muted;
 
@@ -116,7 +116,7 @@ function build(B, r, family, error) {
   big.textColor = r.left < 0 ? C.coral : C.text;
   big.minimumScaleFactor = 0.6;
 
-  const pd = w.addText(r.waiting ? 'Čakám na výplatu' : r.left > 0 ? money(r.perDay, true) + ' na deň' : 'Prečerpané');
+  const pd = w.addText(r.acc ? (r.goes ? 'ešte odíde ' + money(r.goes, true) : 'všetko zaplatené') : r.waiting ? 'Čakám na výplatu' : r.left > 0 ? money(r.perDay, true) + ' na deň' : 'Prečerpané');
   pd.font = Font.mediumSystemFont(13);
   pd.textColor = r.waiting ? C.amber : r.left > 0 ? C.mint : C.coral;
 

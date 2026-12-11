@@ -490,3 +490,10 @@ html, body, button, a, input, select, textarea, label { touch-action: manipulati
 .goes-row + .goes-row { border-top: 1px solid var(--line); }
 .goes-row small { display: block; color: var(--muted); font-size: 12.5px; }
 .goes-row b { font-weight: 600; }
+
+.hero-btn { display: block; width: 100%; border: 0; background: transparent; padding: 0; text-align: left; color: inherit; }
+.goes-head { display: flex; justify-content: space-between; align-items: center; width: 100%; border: 0; background: transparent; padding: 13px 14px; font-size: 14px; color: var(--muted); text-align: left; }
+.goes-head span:last-child { display: flex; align-items: center; gap: 4px; color: var(--text); }
+.goes-head b { font-weight: 700; }
+.goes-head svg { width: 16px; height: 16px; transition: transform .2s; color: var(--muted); }
+.goes-head.open svg { transform: rotate(90deg); }
