@@ -497,3 +497,6 @@ html, body, button, a, input, select, textarea, label { touch-action: manipulati
 .goes-head b { font-weight: 700; }
 .goes-head svg { width: 16px; height: 16px; transition: transform .2s; color: var(--muted); }
 .goes-head.open svg { transform: rotate(90deg); }
+
+.env.idle .n, .env.idle .r { color: var(--muted); }
+.env.idle .n::before { opacity: .55; }

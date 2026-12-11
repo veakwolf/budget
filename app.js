@@ -301,26 +301,32 @@ function kv(k, v) { return `<div><span>${k}</span><b class="num">${money(v)}</b>
 
 function envelopes(d, pace) {
   const cats = S.settings.categories.filter(c => !C.NOT_SPENDING.includes(c.id));
-  const rows = cats.map(c => {
+  const list = cats.map((c, i) => {
     const spent = d.byCat[c.id] || 0;
-    if (!c.limit && !spent) return '';
+    if (!c.limit && !spent) return null;
     const rem = c.limit - spent;
     const over = c.limit > 0 && spent > c.limit;
     const fill = c.limit ? Math.min(spent / c.limit * 100, 100) : 0;
     const p = pace && pace.frac > 0 && pace.frac < 1 ? pace.envs[c.id] : null;
+    const ahead = !over && p && p.state === 'ahead';
+    // Poradie: prečerpané, nad plánom, rozbehnuté, nedotknuté.
+    const rank = over ? 0 : ahead ? 1 : spent > 0 ? 2 : 3;
     let small = '';
     if (over) small = `<small class="bad">prečerpané o ${money(-rem)}</small>`;
-    else if (p && p.state === 'ahead') small = `<small class="warn">o ${money0(p.diff)} nad plánom k dnešku</small>`;
+    else if (ahead) small = `<small class="warn">o ${money0(p.diff)} nad plánom k dnešku</small>`;
     const right = c.limit ? (over ? '−' + money(-rem) : money(rem)) : money(spent);
-    return `<button class="env" data-env="${esc(c.id)}" style="--c:${color(c.color)}">
+    // Čiarka plánu len pri obálke, v ktorej už niečo je.
+    const marker = p && spent > 0 ? `<b style="left:${(pace.frac * 100).toFixed(1)}%"></b>` : '';
+    const html = `<button class="env${rank === 3 ? ' idle' : ''}" data-env="${esc(c.id)}" style="--c:${color(over ? 'var(--coral)' : c.color)}">
       <span class="n">${esc(c.name)}</span>
       <span class="r num${over ? ' bad' : ''}">${right}</span>
-      ${c.limit ? `<span class="bar"><i style="width:${fill.toFixed(1)}%"></i>${p ? `<b style="left:${(pace.frac * 100).toFixed(1)}%"></b>` : ''}</span>` : `<span class="nolimit">bez limitu</span>`}
+      ${c.limit ? `<span class="bar"><i style="width:${fill.toFixed(1)}%"></i>${marker}</span>` : `<span class="nolimit">bez limitu</span>`}
       ${small}</button>`;
-  }).join('');
-  if (!rows) return `<p class="hint pad">Nastav limity obálok v Nastaveniach.</p>`;
-  return `<div class="section-h"><h2>Obálky</h2><span>${pace && pace.frac < 1 ? 'ostáva · čiarka = plán k dnešku' : 'ostáva z limitu'}</span></div>
-  <div class="list">${rows}</div>`;
+    return { rank, i, html };
+  }).filter(Boolean).sort((a, b) => a.rank - b.rank || a.i - b.i);
+  if (!list.length) return `<p class="hint pad">Nastav limity obálok v Nastaveniach.</p>`;
+  return `<div class="section-h"><h2>Obálky</h2></div>
+  <div class="list">${list.map(x => x.html).join('')}</div>`;
 }
 
 function setupCard() {
