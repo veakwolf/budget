@@ -7,13 +7,13 @@
 
 const RAW = 'https://raw.githubusercontent.com/veakwolf/budget/main/';
 const C = {
-  bg: new Color('#141933'),
-  text: new Color('#ECEAF6'),
-  muted: new Color('#9A9CC0'),
-  mint: new Color('#5EE0AE'),
+  bg: new Color('#08090B'),
+  text: new Color('#F2F2F4'),
+  muted: new Color('#8C8D96'),
+  mint: new Color('#5BD68B'),
   amber: new Color('#F4C152'),
-  coral: new Color('#FF7466'),
-  bar: new Color('#262D55')
+  coral: new Color('#F0605A'),
+  bar: new Color('#222328')
 };
 const fm = FileManager.local();
 const docs = fm.documentsDirectory();
