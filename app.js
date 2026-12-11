@@ -229,8 +229,8 @@ function renderOverview() {
   const dl = M.daysLeft(ui.month);
   const pace = M.pace(ui.month);
   const isCur = ui.month === M.currentPeriod();
-  const total = Math.max(d.income, d.fixed + d.variable, 1);
-  const pf = Math.min(d.fixed / total * 100, 100);
+  const total = Math.max(d.income, d.fixed + d.saving + d.variable, 1);
+  const pf = Math.min((d.fixed + d.saving) / total * 100, 100);
   const pv = Math.min(d.variable / total * 100, 100 - pf);
   const over = d.left < 0;
   let sub;
@@ -281,7 +281,7 @@ function renderOverview() {
     </div>
     <div class="legend">
       <div>Príjem<b>${money(d.income)}</b></div>
-      <div><span class="sw" style="background:var(--muted);opacity:.55"></span>Pevné<b>${money(d.fixed)}</b></div>
+      <div><span class="sw" style="background:var(--muted);opacity:.55"></span>Pevné a sporenie<b>${money(d.fixed + d.saving)}</b></div>
       <div><span class="sw" style="background:var(--amber)"></span>Výdavky<b>${money(d.variable)}</b></div>
     </div>
   </section>

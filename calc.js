@@ -405,8 +405,12 @@ var BudgetCalc = (function () {
         byCat[c] = (byCat[c] || 0) - t.amount;
         variable -= t.amount;
       });
-      return { tx: tx, income: income, incomeLogged: incomeLogged, incomeExpected: incomeExpected, fixed: fixed, fixedItems: fixedItems,
-        variable: variable, left: income - fixed - variable, byCat: byCat };
+      // Sporenie (trvalý príkaz) nie sú peniaze na míňanie: počíta sa aspoň mesačný cieľ, aj kým presun nepríde.
+      var savedNow = tx.filter(function (t) { return t.category === 'sporenie' || (t.amount < 0 && txCat(t) === 'sporenie'); })
+        .reduce(function (a, t) { return a - t.amount; }, 0);
+      var saving = Math.max(S.reserve.monthly || 0, savedNow, 0);
+      return { saving: saving, saved: savedNow, tx: tx, income: income, incomeLogged: incomeLogged, incomeExpected: incomeExpected, fixed: fixed, fixedItems: fixedItems,
+        variable: variable, left: income - fixed - variable - saving, byCat: byCat };
     }
 
     function daysLeft(key) {
@@ -465,7 +469,7 @@ var BudgetCalc = (function () {
         daily = daily * w + avgDaily * (1 - w);
       }
       var variable = d.variable + daily * (total - elapsed);
-      return { variable: variable, left: d.income - d.fixed - variable };
+      return { variable: variable, left: d.income - d.fixed - d.saving - variable };
     }
 
     /* Posledných n mesiacov (staršie prvé), pre porovnanie. */

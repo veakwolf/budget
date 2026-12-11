@@ -404,7 +404,8 @@ function mesacnySuhrn_() {
   lines.push('Príjem: ' + eur(d.incomeLogged));
   lines.push('Pevné platby: ' + eur(d.fixed));
   lines.push('Ostatné výdavky: ' + eur(d.variable));
-  lines.push((d.incomeLogged - d.fixed - d.variable >= 0 ? 'Ostalo: ' : 'Prečerpané: ') + eur(Math.abs(d.incomeLogged - d.fixed - d.variable)));
+  const rest = d.incomeLogged - d.fixed - d.variable - d.saved;
+  lines.push((rest >= 0 ? 'Ostalo (po sporení): ' : 'Prečerpané: ') + eur(Math.abs(rest)));
   const saved = M.savedIn(key), goal = M.settings.reserve.monthly;
   lines.push('Odložené na sporenie: ' + eur(saved) + (goal ? ' z ' + eur(goal) + (saved >= goal ? ' – splnené' : ' – chýba ' + eur(goal - saved)) : ''));
   const res = M.reserve();
