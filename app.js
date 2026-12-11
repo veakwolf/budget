@@ -198,7 +198,7 @@ const SRC_ICON = { applepay: ICON.card, bmail: ICON.bank, manual: ICON.pen };
 function dni(n) { return n + ' ' + (n === 1 ? 'deň' : n < 5 ? 'dni' : 'dní'); }
 // „TESCO STORES SR“ → „Tesco Stores Sr“; bežný text nechá tak.
 function pretty(s) {
-  s = String(s || '').trim();
+  s = C.cleanMerchant(s);
   if (!s || /[a-záäčďéíĺľňóôŕšťúýž]/.test(s)) return s;
   return s.toLowerCase().replace(/(^|[\s.\-\/])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 }
@@ -459,7 +459,7 @@ function renderTx() {
         const meta = [c.name, time !== '00:00' ? time : ''].filter(Boolean).join(' · ');
         return `<button class="row" data-tx="${esc(t.id)}" style="--c:${color(c.color)}">
           <span class="c"></span>
-          <span class="t"><b>${esc(txTitle(t))}</b><small>${SRC_ICON[t.source] ? `<i class="src">${SRC_ICON[t.source]}</i>` : ''}${esc(meta)}${t.note ? ' · ' + esc(t.note) : ''}</small></span>
+          <span class="t"><b>${esc(txTitle(t))}</b><small>${SRC_ICON[t.source] ? `<i class="src">${SRC_ICON[t.source]}</i>` : ''}${esc(meta)}${t.note && !/^(platba|tpp)\s/i.test(t.note) ? ' · ' + esc(t.note) : ''}</small></span>
           <span class="a num${t.amount > 0 ? ' in' : ''}">${t.amount > 0 ? '+' : ''}${money(t.amount)}</span></button>`;
       }).join('')}</div>`;
   }).join('');
@@ -602,6 +602,9 @@ function setMoney() {
   <label class="field mt"><span>Každý mesiac odložiť aspoň (€)</span>
     <input class="input short" inputmode="decimal" value="${s.reserve.monthly ? String(s.reserve.monthly).replace('.', ',') : ''}" data-resgoal></label>
   <p class="hint">Táto suma sa odpočíta z peňazí na míňanie hneď od začiatku mesiaca.</p>
+  <label class="field mt"><span>Trvalý príkaz na sporenie chodí dňa (prázdne = nemám)</span>
+    <input class="input short" inputmode="numeric" value="${s.reserve.day || ''}" data-resday></label>
+  <p class="hint">B-mail o presune na vlastný sporiaci účet banka neposiela, preto ho appka v tento deň započíta sama.</p>
   <label class="field mt"><span>Na sporiacom účte teraz (€)${res ? ' · zadané ' + C.dmy(res.from) : ''}</span>
     <input class="input short" inputmode="decimal" value="${s.reserve.from ? String(s.reserve.start).replace('.', ',') : ''}" data-resstart></label>
   ${sav ? `<label class="field mt"><span>Presuny na sporenie spoznám podľa (napr. číslo sporiaceho účtu)</span>
@@ -913,6 +916,7 @@ function onSettingsInput(e) {
   else if ('remindday' in d) { const n = Math.round(C.parseMoney(el.value)); s.remindDay = n >= 1 && n <= 28 ? n : 15; }
   else if ('salaryfrom' in d) { s.salaryFrom = el.value.trim(); }
   else if ('resstart' in d) { s.reserve.start = C.parseMoney(el.value); s.reserve.from = C.ymd(new Date()); }
+  else if ('resday' in d) { const n = Math.round(C.parseMoney(el.value)); s.reserve.day = n >= 1 && n <= 31 ? n : null; }
   else if ('resgoal' in d) { s.reserve.monthly = C.parseMoney(el.value); }
   else if ('payday' in d) { s.payday = Math.min(28, Math.max(1, Math.round(C.parseMoney(el.value)) || 9)); }
   else return;

@@ -27,7 +27,7 @@ var BudgetCalc = (function () {
     payday: 9,
     salaryMin: SALARY_MIN,
     salaryFrom: 'stredna odborna skola elektrotechnicka',
-    reserve: { start: 0, from: '', monthly: 200 },
+    reserve: { start: 0, from: '', monthly: 200, day: 10 },
     ignored: [],
     balance: { amount: 0, at: '' }
   };
@@ -104,7 +104,12 @@ var BudgetCalc = (function () {
 
   // Kľúčové slovo z názvu obchodu: „TESCO STORES SR 2345 TRNAVA“ → „tesco stores“.
   // Číslo účtu (prevod z B-mailu): „SK12 1100 0000 0026 1234 5678“ → „0026123456789“ (posledných 10 číslic).
+  // „Platba kartou 4405**2627, Tesco Trnava.“ → „Tesco Trnava“ (text, ktorý dáva B-mail pred obchod).
+  function cleanMerchant(m) {
+    return String(m || '').replace(/^\s*(platba|v[yý]ber|n[aá]kup)\s+kartou\s+[\d*]+\s*,\s*/i, '').replace(/\.\s*$/, '').trim();
+  }
   function merchantKey(m) {
+    m = cleanMerchant(m);
     var digits = String(m || '').replace(/\s/g, '');
     if (/^(SK|CZ)?\d{2}[\d\/-]{8,}$/i.test(digits) || /\d{8,}/.test(digits) && !/[a-z]{3,}/i.test(m)) {
       var all = digits.replace(/\D/g, '');
@@ -179,11 +184,26 @@ var BudgetCalc = (function () {
     out.remindFrom = /^\d{4}-\d{2}-\d{2}$/.test(out.remindFrom) ? out.remindFrom : ymd(now || new Date());
     out.salaryFrom = String(out.salaryFrom == null ? DEFAULT_SETTINGS.salaryFrom : out.salaryFrom);
     var rs = out.reserve && typeof out.reserve === 'object' ? out.reserve : {};
-    out.reserve = { start: parseMoney(rs.start), from: /^\d{4}-\d{2}-\d{2}/.test(rs.from) ? String(rs.from).slice(0, 10) : '', monthly: rs.monthly == null ? 200 : parseMoney(rs.monthly) };
+    out.reserve = { start: parseMoney(rs.start), from: /^\d{4}-\d{2}-\d{2}/.test(rs.from) ? String(rs.from).slice(0, 10) : '', monthly: rs.monthly == null ? 200 : parseMoney(rs.monthly), day: rs.day === null || rs.day === 0 ? null : (Math.round(Number(rs.day)) >= 1 && Math.round(Number(rs.day)) <= 31 ? Math.round(Number(rs.day)) : 10) };
     var bl = out.balance && typeof out.balance === 'object' ? out.balance : {};
     out.balance = { amount: parseMoney(bl.amount), at: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(bl.at) ? String(bl.at).slice(0, 16) : '' };
     out.ignored = Array.isArray(out.ignored) ? out.ignored.map(String).slice(-200) : [];
-    out.v = 2;
+    // v3: oprava starých nastavení – všeobecné slová („platba kartou“) sedeli na všetko,
+    // sporenie bolo zadané ako pevná platba, nájom a garáže mestu sa poznajú podľa účtov mesta.
+    if (version < 3) {
+      var generic = ['platba kartou', 'platba', 'tpp', 'vyber kartou', 'karta'];
+      out.fixed = out.fixed.filter(function (f) {
+        if (norm(f.name).trim() === 'sporenie') { out.reserve.monthly = f.amount || out.reserve.monthly; if (f.day) out.reserve.day = f.day; return false; }
+        return true;
+      });
+      out.fixed.forEach(function (f) {
+        f.keywords = f.keywords.filter(function (k) { return generic.indexOf(norm(k).trim()) === -1; });
+        var n = norm(f.name);
+        if (/najom|garaz/.test(n) && !f.keywords.some(function (k) { return /\d{6,}/.test(k); })) f.keywords = f.keywords.concat(['1002481025', '1002489027']);
+        if (/najom|garaz/.test(n) && !f.day) f.day = /najom/.test(n) ? 10 : 12;
+      });
+    }
+    out.v = 3;
     return out;
   }
 
@@ -191,7 +211,7 @@ var BudgetCalc = (function () {
 
   function model(data, nowArg) {
     var now = nowArg || new Date();
-    var S = data.settings && data.settings.v >= 2 ? data.settings : normalizeSettings(data.settings, null, now);
+    var S = data.settings && data.settings.v >= 3 ? data.settings : normalizeSettings(data.settings, null, now);
     var TX = (data.tx || []).map(normalizeTx);
     var today = ymd(now);
     var thisMonth = monthKey(now);
@@ -215,32 +235,56 @@ var BudgetCalc = (function () {
       return 'ostatne';
     }
 
+    function kwHits(t) {
+      var h = hay(t), h2 = h.replace(/\s/g, ''), h3 = ' ' + h.replace(/[^a-z0-9]+/g, ' ') + ' ';
+      return S.fixed.filter(function (f) {
+        return f.keywords.some(function (kw) {
+          var k = norm(kw).trim(), k3 = k.replace(/[^a-z0-9]+/g, ' ').trim();
+          return k && (h.indexOf(k) > -1 || h2.indexOf(k.replace(/\s/g, '')) > -1 || (k3 && h3.indexOf(k3) > -1));
+        });
+      });
+    }
+
+    /* Priradenie platieb k pevným platbám, raz pre všetky platby (od najstaršej).
+       Viac položiek s rovnakým príjemcom (nájom v dvoch platbách a dve garáže mestu, aj po častiach):
+       platba ide tej položke, ktorej v danom mesiaci ešte chýba aspoň toľko, a čo najpresnejšie.
+       Keď nesedí žiadna (zmena ceny, vyúčtovanie), ide k položke s najbližšou sumou ako „navyše“. */
+    var assign = null, extra = {};
+    function buildAssign() {
+      assign = {};
+      var paidSum = {};
+      TX.filter(function (t) { return t.amount < 0 && t.fixedId !== 'none'; })
+        .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.id < b.id ? -1 : 1); })
+        .forEach(function (t) {
+          var amt = -t.amount, month = t.date.slice(0, 7), f = null;
+          if (t.fixedId) f = S.fixed.filter(function (x) { return x.id === t.fixedId; })[0] || null;
+          else {
+            var hits = kwHits(t);
+            if (!hits.length) return;
+            var rem = function (x) { return x.amount - ((paidSum[x.id] || {})[month] || 0); };
+            var fit = hits.filter(function (x) { return rem(x) >= amt - 0.01; })
+              .sort(function (a, b) { return (rem(a) - amt) - (rem(b) - amt) || S.fixed.indexOf(a) - S.fixed.indexOf(b); });
+            if (fit.length) f = fit[0];
+            else {
+              f = hits.slice().sort(function (a, b) { return Math.abs(a.amount - amt) - Math.abs(b.amount - amt); })[0];
+              extra[t.id] = true;
+            }
+          }
+          if (!f) return;
+          assign[t.id] = f;
+          var ps = paidSum[f.id] = paidSum[f.id] || {};
+          ps[month] = (ps[month] || 0) + amt;
+        });
+    }
     function fixedFor(t) {
       if (!(t.amount < 0) || t.fixedId === 'none') return null;
       if (t.fixedId) return S.fixed.filter(function (f) { return f.id === t.fixedId; })[0] || null;
-      if (t.id in fixedCache) return fixedCache[t.id];
-      var h = hay(t), h2 = h.replace(/\s/g, '');
-      var hits = S.fixed.filter(function (f) {
-        return f.keywords.some(function (kw) {
-          var k = norm(kw).trim();
-          return k && (h.indexOf(k) > -1 || h2.indexOf(k.replace(/\s/g, '')) > -1);
-        });
-      });
-      // Viac platieb s rovnakým príjemcom (nájom a garáž mestu): vyhrá tá s najbližšou sumou.
-      hits.sort(function (a, b) { return Math.abs(a.amount + t.amount) - Math.abs(b.amount + t.amount); });
-      // Dve rovnaké platby (dve garáže po 32,06 € mestu): v jednom mesiaci každá platba patrí inej položke.
-      var best = hits[0] || null;
-      if (best) {
-        var d0 = Math.abs(best.amount + t.amount);
-        var ties = hits.filter(function (f) { return Math.abs(Math.abs(f.amount + t.amount) - d0) < 0.005; });
-        if (ties.length > 1) {
-          var month = t.date.slice(0, 7);
-          var taken = TX.filter(function (o) { return o.id !== t.id && o.date.slice(0, 7) === month && o.date < t.date + (o.id < t.id ? '~' : '') && o.amount < 0; })
-            .map(function (o) { return fixedCache[o.id] !== undefined ? fixedCache[o.id] : fixedFor(o); });
-          best = ties.filter(function (f) { return taken.indexOf(f) === -1; })[0] || best;
-        }
-      }
-      return (fixedCache[t.id] = best);
+      if (!assign) buildAssign();
+      if (t.id && t.id in assign) return assign[t.id];
+      if (t.id && TX.some(function (o) { return o.id === t.id; })) return null;
+      // Platba, ktorá ešte nie je uložená (napr. pri písaní do formulára): najbližšia suma.
+      var hits = kwHits(t).sort(function (a, b) { return Math.abs(a.amount + t.amount) - Math.abs(b.amount + t.amount); });
+      return hits[0] || null;
     }
 
     // Vrátené peniaze (napr. refundácia, niekto ti vráti za predplatné): príjem s kategóriou výdavku.
@@ -325,7 +369,19 @@ var BudgetCalc = (function () {
     // Suma pevnej platby podľa poslednej skutočnej platby (za posledné 4 mesiace), inak podľa nastavenia.
     function fixedAmt(f) {
       var pays = paymentsFor(f).filter(function (p) { return p.tx && daysBetween(p.date, today) <= 120; });
-      return pays.length ? Math.round(-pays[pays.length - 1].tx.amount * 100) / 100 : f.amount;
+      if (!pays.length) return f.amount;
+      var month = pays[pays.length - 1].date.slice(0, 7);
+      var inMonth = pays.filter(function (p) { return p.date.slice(0, 7) === month; });
+      if (inMonth.length === 1) return Math.round(-inMonth[0].tx.amount * 100) / 100;
+      var sum = inMonth.filter(function (p) { return !extra[p.tx.id]; }).reduce(function (a, p) { return a - p.tx.amount; }, 0);
+      return sum > 0 ? Math.round(sum * 100) / 100 : f.amount;
+    }
+    // Koľko z pevnej platby v danom mesiaci ešte chýba (pri platbe po častiach).
+    function fixedLeftIn(f, key) {
+      if (paidInPeriod(f, key)) return 0;
+      var inside = inPeriodDay(key);
+      var got = paymentsFor(f).filter(function (p) { return p.tx && inside(p.date); }).reduce(function (a, p) { return a - p.tx.amount; }, 0);
+      return Math.max(0, Math.round((fixedAmt(f) - got) * 100) / 100);
     }
 
     // Dni, keď banka strhla automatickú platbu (deň splatnosti, bez dňa posledný deň mesiaca), za posledný rok až po dnes.
@@ -404,7 +460,13 @@ var BudgetCalc = (function () {
     function paidInPeriod(f, key) {
       var inside = inPeriodDay(key);
       var hits = paymentsFor(f).filter(function (p) { return inside(p.date) || p.manual === key; });
-      return hits.length ? hits[hits.length - 1] : null;
+      if (!hits.length) return null;
+      // Zaplatené aj po častiach (garáž 30 € + 2,06 €): rozhoduje súčet.
+      if (hits.some(function (p) { return !p.tx; })) return hits[hits.length - 1];
+      var sum = hits.reduce(function (a, p) { return a - p.tx.amount; }, 0);
+      if (sum < fixedAmt(f) - 0.05) return null;
+      var last = hits[hits.length - 1];
+      return { date: last.date, tx: last.tx, sum: Math.round(sum * 100) / 100 };
     }
 
     // Platba každý mesiac sa ráta vždy; štvrťročná a ročná len v mesiaci, keď je splatná.
@@ -448,9 +510,7 @@ var BudgetCalc = (function () {
         variable -= t.amount;
       });
       // Sporenie (trvalý príkaz) nie sú peniaze na míňanie: počíta sa aspoň mesačný cieľ, aj kým presun nepríde.
-      var insideDay = inPeriodDay(key);
-      var savedNow = TX.filter(function (t) { return insideDay(t.date) && isSavings(t); })
-        .reduce(function (a, t) { return a - t.amount; }, 0);
+      var savedNow = savedIn(key);
       var saving = Math.max(S.reserve.monthly || 0, savedNow, 0);
       return { saving: saving, saved: savedNow, tx: tx, income: income, incomeLogged: incomeLogged, incomeExpected: incomeExpected, fixed: fixed, fixedItems: fixedItems,
         variable: variable, left: income - fixed - variable - saving, byCat: byCat };
@@ -547,7 +607,21 @@ var BudgetCalc = (function () {
     function isSavings(t) { return t.category === 'sporenie' || (t.amount < 0 && txCat(t) === 'sporenie'); }
     function savedIn(key) {
       var inside = inPeriodDay(key);
-      return TX.filter(function (t) { return inside(t.date) && isSavings(t); }).reduce(function (a, t) { return a - t.amount; }, 0);
+      var real = TX.filter(function (t) { return inside(t.date) && isSavings(t); }).reduce(function (a, t) { return a - t.amount; }, 0);
+      var auto = autoSaving(key);
+      return real + (auto ? auto.amount : 0);
+    }
+    /* Trvalý príkaz na sporenie: B-mail o presune na vlastný sporiaci účet nechodí,
+       preto sa v deň príkazu počíta ako odložený, ak ho nevidno medzi platbami. */
+    function autoSaving(key) {
+      var r = S.reserve;
+      if (!r.day || !(r.monthly > 0)) return null;
+      var inside = inPeriodDay(key);
+      var p = periodStart(key).slice(0, 10).split('-').map(Number), d = null;
+      for (var i = 0; i <= 1 && !d; i++) { var c = dueOn(p[0], p[1] - 1 + i, r.day); if (inside(c)) d = c; }
+      if (!d || d > today) return null;
+      var seen = TX.some(function (t) { return t.amount <= -(r.monthly - 0.01) && isSavings(t) && Math.abs(daysBetween(t.date.slice(0, 10), d)) <= 3; });
+      return seen ? null : { date: d, amount: r.monthly };
     }
     function reserve() {
       var r = S.reserve;
@@ -562,6 +636,9 @@ var BudgetCalc = (function () {
       var b = S.balance;
       if (!b.at) return null;
       var moved = TX.filter(function (t) { return t.date.slice(0, 16) > b.at; }).reduce(function (a, t) { return a + t.amount; }, 0);
+      // Trvalý príkaz na sporenie bez B-mailu, ktorý prešiel po zadaní stavu.
+      var as = autoSaving(currentPeriod());
+      if (as && as.date + 'T23:59' > b.at && as.date >= b.at.slice(0, 10)) moved -= as.amount;
       // Automatické platby bez B-mailu (poplatok za účet) strhnuté po zadaní stavu.
       S.fixed.forEach(function (f) {
         if (!f.auto) return;
@@ -571,7 +648,7 @@ var BudgetCalc = (function () {
       var key = currentPeriod();
       var d = monthData(key);
       var unpaid = d.fixedItems.filter(function (f) { return !paidInPeriod(f, key); });
-      var fixedLeft = unpaid.reduce(function (a, f) { return a + fixedAmt(f); }, 0);
+      var fixedLeft = unpaid.reduce(function (a, f) { return a + fixedLeftIn(f, key); }, 0);
       var saveLeft = Math.max(0, d.saving - d.saved);
       var free = now - fixedLeft - saveLeft;
       var dl = daysLeft(key);
@@ -588,15 +665,19 @@ var BudgetCalc = (function () {
       TX.forEach(function (t) {
         if (!(t.amount < 0) || t.date.slice(0, 10) < since || t.fixedId || fixedFor(t)) return;
         if (txCat(t) === 'sporenie' || ign['tx:' + t.id]) return;
-        var f = S.fixed.filter(function (f) { return f.amount > 0 && Math.abs(f.amount + t.amount) < 0.005; })[0];
-        if (f) out.push({ type: 'fixed', id: 'tx:' + t.id, tx: t, f: f });
+        var f = S.fixed.filter(function (f) { return f.amount > 0 && !f.auto && Math.abs(fixedAmt(f) + t.amount) < 0.005; })[0];
+        if (f) out.push({ type: 'fixed', id: 'tx:' + t.id, tx: t, f: f, key: merchantKey(t.merchant) });
       });
+      // Ten istý obchod sa pýta len raz (najnovšia platba).
+      out = out.filter(function (g, i) { return !out.some(function (o, j) { return j !== i && o.key && o.key === g.key && o.tx.date > g.tx.date; }); });
       // 2) Ten istý príjemca s rovnakou sumou aspoň 2 mesiace po sebe → nové predplatné.
       var groups = {};
       TX.forEach(function (t) {
         if (!(t.amount < 0) || t.date.slice(0, 10) < addMonths(today, -4) || fixedFor(t)) return;
         var c = txCat(t);
         if (NOT_SPENDING.indexOf(c) > -1) return;
+        // Obchody z obálok (jedlo, doprava…) nie sú predplatné.
+        if (c !== 'ostatne' && catById[c] && catById[c].keywords.length) return;
         var k = merchantKey(t.merchant);
         if (!k) return;
         var g = groups[k + '|' + (-t.amount).toFixed(2)] = groups[k + '|' + (-t.amount).toFixed(2)] || { key: k, amount: -t.amount, tx: [] };
@@ -618,7 +699,7 @@ var BudgetCalc = (function () {
     }
 
     return {
-      account: account, forecast: forecast, fixedAmt: fixedAmt, history: history, topMerchants: topMerchants, savedIn: savedIn, reserve: reserve, suggestions: suggestions,
+      account: account, forecast: forecast, fixedAmt: fixedAmt, fixedLeftIn: fixedLeftIn, history: history, topMerchants: topMerchants, savedIn: savedIn, reserve: reserve, suggestions: suggestions,
       isRefund: isRefund, isSalary: isSalary,
       settings: S, tx: TX, today: today,
       cat: cat, guessCategory: guessCategory, txCat: txCat, fixedFor: fixedFor, isIncome: isIncome,
@@ -647,7 +728,7 @@ var BudgetCalc = (function () {
     SALARY_MIN: SALARY_MIN, REMIND_DAYS: REMIND_DAYS, NOT_SPENDING: NOT_SPENDING, MONTHS: MONTHS, PALETTE: PALETTE,
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     clone: clone, pad: pad, monthKey: monthKey, shiftMonth: shiftMonth, ymd: ymd, local: local, dmy: dmy,
-    norm: norm, parseMoney: parseMoney, normDate: normDate, normalizeTx: normalizeTx, merchantKey: merchantKey,
+    norm: norm, cleanMerchant: cleanMerchant, parseMoney: parseMoney, normDate: normDate, normalizeTx: normalizeTx, merchantKey: merchantKey,
     normalizeSettings: normalizeSettings, model: model, dueText: dueText, daysBetween: daysBetween, addMonths: addMonths
   };
 })();
