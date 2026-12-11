@@ -118,28 +118,9 @@ function build(B, r, family, error) {
   pd.font = Font.mediumSystemFont(13);
   pd.textColor = r.waiting ? C.amber : r.left > 0 ? C.mint : C.coral;
 
-  const due = r.due;
-  if (family === 'small') {
-    if (due.length) {
-      w.addSpacer(4);
-      const t = w.addText(due[0].f.name + (due.length > 1 ? ' +' + (due.length - 1) : ''));
-      t.font = Font.semiboldSystemFont(12);
-      t.textColor = due[0].state === 'overdue' ? C.coral : C.amber;
-      t.lineLimit = 1;
-    }
-  } else {
+  if (family !== 'small') {
     w.addSpacer(6);
-    let rows = 0;
-    for (const s of due.slice(0, 2)) {
-      const t = w.addText(s.f.name + ' – ' + B.dueText(s));
-      t.font = Font.semiboldSystemFont(11);
-      t.textColor = s.state === 'overdue' ? C.coral : C.amber;
-      t.lineLimit = 1;
-      t.minimumScaleFactor = 0.8;
-      w.addSpacer(3);
-      rows++;
-    }
-    for (const e of r.envs.slice(0, 3 - rows)) {
+    for (const e of r.envs.slice(0, 3)) {
       const row = w.addStack();
       row.centerAlignContent();
       const n = row.addText(e.name);
