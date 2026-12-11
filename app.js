@@ -278,7 +278,15 @@ function renderOverview() {
   const lines = [];
   if (acc) {
     const goes = acc.fixedLeft + acc.saveLeft;
-    lines.push(`<button class="acc-line" data-act="balance"><span>Na účte <b>${money(acc.now)}</b></span><span>${goes ? 'ešte odíde ' + money(goes) : 'všetko zaplatené'}</span></button>`);
+    const items = acc.unpaid.map(f => {
+      const st = M.fixedStatus(f);
+      return `<div class="goes-row"><span>${esc(f.name)}<small>${st.next ? (st.state === 'overdue' ? 'po splatnosti od ' : 'splatné ') + C.dmy(st.next) : ''}</small></span><b class="num">${money(f.amount)}</b></div>`;
+    });
+    if (acc.saveLeft) items.push(`<div class="goes-row"><span>Sporenie<small>zvyšok do ${money0(S.settings.reserve.monthly)}</small></span><b class="num">${money(acc.saveLeft)}</b></div>`);
+    lines.push(`<div class="acc-box"><div class="acc-line">
+      <button data-act="balance"><span>Na účte <b>${money(acc.now)}</b></span></button>
+      ${goes ? `<button data-act="toggle-goes" class="goes${ui.showGoes ? ' open' : ''}">ešte odíde ${money(goes)}${ICON.chev}</button>` : '<span>všetko zaplatené</span>'}
+    </div>${goes && ui.showGoes ? `<div class="goes-list">${items.join('')}</div>` : ''}</div>`);
   } else {
     lines.push(`<button class="acc-line empty" data-act="balance"><span>Zadaj stav účtu, číslo bude presnejšie</span>${ICON.chev}</button>`);
   }
@@ -964,6 +972,9 @@ async function settingsAction(a) {
       setStatus('err', e.message);
       toast(e.message === 'Nesprávny kľúč.' ? 'Kľúč nesedí. Skontroluj ho v Google skripte.' : 'Nepodarilo sa pripojiť: ' + e.message);
     }
+  } else if (a === 'toggle-goes') {
+    ui.showGoes = !ui.showGoes;
+    render();
   } else if (a === 'toggle-filter') {
     ui.showFilter = !ui.showFilter;
     render();

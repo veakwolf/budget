@@ -477,3 +477,16 @@ details.adv > summary { list-style: none; display: flex; align-items: center; ga
 
 /* Bez zoomu pri dvojitom ťuknutí */
 html, body, button, a, input, select, textarea, label { touch-action: manipulation; }
+
+.acc-box { margin-top: 16px; background: var(--surface); border-radius: 14px; overflow: hidden; }
+.acc-box .acc-line { margin: 0; background: transparent; padding: 0; }
+.acc-box .acc-line > * { padding: 12px 14px; }
+.acc-box .acc-line button { border: 0; background: transparent; color: inherit; font-size: 14px; text-align: left; }
+.acc-line .goes { display: flex; align-items: center; gap: 4px; color: var(--text); font-weight: 600; }
+.acc-line .goes svg { width: 16px; height: 16px; transition: transform .2s; }
+.acc-line .goes.open svg { transform: rotate(90deg); }
+.goes-list { border-top: 1px solid var(--line); padding: 4px 14px; }
+.goes-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; font-size: 14px; }
+.goes-row + .goes-row { border-top: 1px solid var(--line); }
+.goes-row small { display: block; color: var(--muted); font-size: 12.5px; }
+.goes-row b { font-weight: 600; }
