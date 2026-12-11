@@ -203,7 +203,14 @@ var BudgetCalc = (function () {
         if (/najom|garaz/.test(n) && !f.day) f.day = /najom/.test(n) ? 10 : 12;
       });
     }
-    out.v = 3;
+    // v4: Google One sa platí cez Apple (APPLE.COM/BILL), Real-Debrid bol jednorazovo na 3 mesiace.
+    if (version < 4) {
+      out.fixed.forEach(function (f) {
+        if (f.id === 'google' && f.keywords.indexOf('apple.com/bill') === -1) f.keywords.push('apple.com/bill');
+        if (f.id === 'rd' && f.every === 1) { f.every = 3; f.remind = false; }
+      });
+    }
+    out.v = 4;
     return out;
   }
 
@@ -211,7 +218,7 @@ var BudgetCalc = (function () {
 
   function model(data, nowArg) {
     var now = nowArg || new Date();
-    var S = data.settings && data.settings.v >= 3 ? data.settings : normalizeSettings(data.settings, null, now);
+    var S = data.settings && data.settings.v >= 4 ? data.settings : normalizeSettings(data.settings, null, now);
     var TX = (data.tx || []).map(normalizeTx);
     var today = ymd(now);
     var thisMonth = monthKey(now);

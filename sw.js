@@ -1,5 +1,5 @@
 /* Offline režim: appka sa načíta aj bez internetu. Dáta idú do Google tabuľky mimo tohto cache. */
-const CACHE = 'rozpocet-v22';
+const CACHE = 'rozpocet-v23';
 const SHELL = [
   './', 'index.html', 'app.css', 'calc.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/apple-touch-icon.png',
