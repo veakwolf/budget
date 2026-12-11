@@ -918,3 +918,14 @@ save();
 render();
 setStatus(S.conn.url ? 'ok' : 'setup');
 if (S.conn.url) sync();
+
+/* iOS Safari ignoruje user-scalable=no – zabráni zoomu dvojitým ťuknutím a štipnutím. */
+(function noZoom() {
+  let last = 0;
+  document.addEventListener('touchend', e => {
+    const now = Date.now();
+    if (now - last < 350 && !e.target.closest('input, textarea, select')) e.preventDefault();
+    last = now;
+  }, { passive: false });
+  ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+})();

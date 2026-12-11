@@ -337,3 +337,6 @@ main { padding: 4px 16px 0; max-width: 560px; margin: 0 auto; outline: none; }
 .acc p b { color: var(--text); }
 .acc p b.neg { color: var(--coral); }
 .link { background: none; border: 0; padding: 4px 0 0; color: var(--muted); font-size: 13px; text-decoration: underline; }
+
+/* Bez zoomu pri dvojitom ťuknutí */
+html, body, button, a, input, select, textarea, label { touch-action: manipulation; }
