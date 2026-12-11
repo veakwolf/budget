@@ -405,9 +405,10 @@ function mesacnySuhrn_() {
   lines.push('Pevné platby: ' + eur(d.fixed));
   lines.push('Ostatné výdavky: ' + eur(d.variable));
   lines.push((d.incomeLogged - d.fixed - d.variable >= 0 ? 'Ostalo: ' : 'Prečerpané: ') + eur(Math.abs(d.incomeLogged - d.fixed - d.variable)));
-  lines.push('Odložené na sporenie: ' + eur(M.savedIn(key)));
+  const saved = M.savedIn(key), goal = M.settings.reserve.monthly;
+  lines.push('Odložené na sporenie: ' + eur(saved) + (goal ? ' z ' + eur(goal) + (saved >= goal ? ' – splnené' : ' – chýba ' + eur(goal - saved)) : ''));
   const res = M.reserve();
-  if (res) lines.push('Rezerva: ' + eur(res.balance) + (res.goal ? ' z ' + eur(res.goal) : ''));
+  if (res) lines.push('Na sporiacom účte: ' + eur(res.balance));
   lines.push('');
   lines.push('Obálky:');
   const hist = M.history(key, 4).filter(function (h) { return h.key !== key; });

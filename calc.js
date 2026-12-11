@@ -27,7 +27,7 @@ var BudgetCalc = (function () {
     payday: 9,
     salaryMin: SALARY_MIN,
     salaryFrom: 'stredna odborna skola elektrotechnicka',
-    reserve: { start: 0, from: '', goal: 0 },
+    reserve: { start: 0, from: '', monthly: 200 },
     ignored: []
   };
 
@@ -176,7 +176,7 @@ var BudgetCalc = (function () {
     out.remindFrom = /^\d{4}-\d{2}-\d{2}$/.test(out.remindFrom) ? out.remindFrom : ymd(now || new Date());
     out.salaryFrom = String(out.salaryFrom == null ? DEFAULT_SETTINGS.salaryFrom : out.salaryFrom);
     var rs = out.reserve && typeof out.reserve === 'object' ? out.reserve : {};
-    out.reserve = { start: parseMoney(rs.start), from: /^\d{4}-\d{2}-\d{2}/.test(rs.from) ? String(rs.from).slice(0, 10) : '', goal: parseMoney(rs.goal) };
+    out.reserve = { start: parseMoney(rs.start), from: /^\d{4}-\d{2}-\d{2}/.test(rs.from) ? String(rs.from).slice(0, 10) : '', monthly: rs.monthly == null ? 200 : parseMoney(rs.monthly) };
     out.ignored = Array.isArray(out.ignored) ? out.ignored.map(String).slice(-200) : [];
     out.v = 2;
     return out;
@@ -506,7 +506,7 @@ var BudgetCalc = (function () {
       var r = S.reserve;
       if (!r.from) return null;
       var moved = TX.filter(function (t) { return t.date.slice(0, 10) >= r.from && isSavings(t); }).reduce(function (a, t) { return a - t.amount; }, 0);
-      return { balance: r.start + moved, goal: r.goal, from: r.from };
+      return { balance: r.start + moved, from: r.from };
     }
 
     /* Návrhy: platby, ktoré vyzerajú ako pevná platba, a nové opakované predplatné. */

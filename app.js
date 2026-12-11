@@ -354,10 +354,13 @@ function renderStats() {
   const maxT = Math.max(1, ...top.map(t => t.sum));
   const res = M.reserve();
   const saved = M.savedIn(key);
-  const resHtml = res ? `<div class="card"><h3>Rezerva ${money0(res.balance)}${res.goal ? ` z ${money0(res.goal)}` : ''}</h3>
-      ${res.goal ? `<div class="gauge-bar"><i class="g-save" style="width:${Math.max(0, Math.min(100, res.balance / res.goal * 100)).toFixed(1)}%"></i></div>` : ''}
-      <p style="margin-top:10px">Tento mesiac odložené: <b>${saved < 0 ? '−' : ''}${money(Math.abs(saved))}</b>${prev.length ? `, priemerne ${money0(prev.reduce((a, h) => a + h.saved, 0) / prev.length)} mesačne` : ''}.</p></div>`
-    : `<div class="card"><h3>Sporenie</h3><p>Tento mesiac odložené: <b>${money(saved)}</b>. Zadaj v Nastaveniach, koľko máš teraz na sporiacom účte, a appka bude rezervu počítať sama.</p></div>`;
+  const goal = S.settings.reserve.monthly;
+  const hit = goal > 0 && saved >= goal;
+  const resHtml = `<div class="card"><h3>Tento mesiac odložené ${money0(saved)}${goal ? ` z ${money0(goal)}` : ''}</h3>
+      ${goal ? `<div class="gauge-bar"><i class="g-save" style="width:${Math.max(0, Math.min(100, saved / goal * 100)).toFixed(1)}%"></i></div>` : ''}
+      <p style="margin-top:10px">${goal ? (hit ? 'Mesačný cieľ splnený.' : `Ešte ${money0(goal - saved)} do cieľa.`) : ''}
+      ${prev.length ? ` Priemerne odkladáš ${money0(prev.reduce((a, h) => a + h.saved, 0) / prev.length)} mesačne.` : ''}
+      ${res ? ` Na sporiacom účte máš asi <b>${money0(res.balance)}</b>.` : ' Zadaj v Nastaveniach, koľko máš teraz na sporiacom účte, a appka bude zostatok počítať sama.'}</p></div>`;
   return `<div class="section-h"><h2>Výdavky po mesiacoch</h2><span>bez pevných platieb</span></div>
   <div class="card">${hist.length ? bars(hist.map(h => ({ label: shortLabel(h.key), value: h.variable, color: h.key === key ? 'var(--amber)' : 'var(--muted)' })), maxV) : '<p>Zatiaľ málo dát.</p>'}</div>
   <div class="section-h"><h2>Kategórie</h2><span>${prev.length ? 'oproti priemeru ' + prev.length + ' mes.' : ''}</span></div>
@@ -504,12 +507,12 @@ function renderSettings() {
   <label class="field"><span>Náhradný deň výplaty (ak výplata nie je zapísaná)</span>
     <input class="input num" inputmode="numeric" value="${s.payday}" data-payday></label>
 
-  <div class="section-h"><h2>Rezerva</h2></div>
+  <div class="section-h"><h2>Sporenie</h2></div>
   <p class="hint">Zadaj, koľko máš teraz na sporiacom účte. Ďalej to appka počíta sama z presunov na sporenie a späť.</p>
   <label class="field"><span>Na sporiacom účte teraz (€)${s.reserve.from ? ' – zadané ' + C.dmy(s.reserve.from) : ''}</span>
     <input class="input num" inputmode="decimal" value="${s.reserve.from ? String(s.reserve.start).replace('.', ',') : ''}" data-resstart></label>
-  <label class="field"><span>Cieľ rezervy (€)</span>
-    <input class="input num" inputmode="decimal" value="${s.reserve.goal ? String(s.reserve.goal).replace('.', ',') : ''}" data-resgoal></label>
+  <label class="field"><span>Každý mesiac odložiť aspoň (€)</span>
+    <input class="input num" inputmode="decimal" value="${s.reserve.monthly ? String(s.reserve.monthly).replace('.', ',') : ''}" data-resgoal></label>
 
   <div class="section-h"><h2>Dáta</h2></div>
   <div class="btns">
@@ -791,7 +794,7 @@ function onSettingsInput(e) {
   else if ('remindday' in d) { const n = Math.round(C.parseMoney(el.value)); s.remindDay = n >= 1 && n <= 28 ? n : 15; }
   else if ('salaryfrom' in d) { s.salaryFrom = el.value.trim(); }
   else if ('resstart' in d) { s.reserve.start = C.parseMoney(el.value); s.reserve.from = C.ymd(new Date()); }
-  else if ('resgoal' in d) { s.reserve.goal = C.parseMoney(el.value); }
+  else if ('resgoal' in d) { s.reserve.monthly = C.parseMoney(el.value); }
   else if ('payday' in d) { s.payday = Math.min(28, Math.max(1, Math.round(C.parseMoney(el.value)) || 9)); }
   else return;
   // Uloží sa bez prekreslenia, aby písanie neskákalo.
