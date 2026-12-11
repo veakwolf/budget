@@ -85,6 +85,8 @@ function handle_(p) {
       case 'ping':
         return out_({ ok: true });
       case 'all':
+        // Pri otvorení appky najprv pozri nové B-maily (napr. trvalý príkaz), nech sa pevné platby hneď odškrtnú.
+        if (p.mail) { try { checkBankMail_(); } catch (err) {} }
         // S „since“ vráti len platby zmenené odvtedy (appka nemusí zakaždým sťahovať celú históriu).
         if (p.since) return out_(Object.assign({ ok: true, delta: true, settings: readSettings_(), now: now_() }, readTxSince_(String(p.since))));
         return out_({ ok: true, tx: readTx_(), settings: readSettings_(), now: now_() });
@@ -322,6 +324,14 @@ function checkBankMail() {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    checkBankMail_();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function checkBankMail_() {
+  {
     const props = PropertiesService.getScriptProperties();
     const used = JSON.parse(props.getProperty('matchedApplePay') || '[]');
     const settings = readSettings_();
@@ -372,8 +382,6 @@ function checkBankMail() {
       });
     });
     props.setProperty('matchedApplePay', JSON.stringify(used.slice(-300)));
-  } finally {
-    lock.releaseLock();
   }
 }
 

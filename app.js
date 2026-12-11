@@ -123,7 +123,10 @@ async function sync(opts) {
     }
     // Celá história raz za 6 hodín, inak len zmeny od poslednej synchronizácie (rýchlejšie, menej dát).
     const full = !S.serverNow || !S.tx.length || !S.lastFull || Date.now() - S.lastFull > 6 * 3600 * 1000;
-    const j = await api(full ? { action: 'all' } : { action: 'all', since: S.serverNow });
+    const req = full ? { action: 'all' } : { action: 'all', since: S.serverNow };
+    // Pri otvorení appky (nie pri každom prepnutí) nech server najprv pozrie nové B-maily.
+    if (!S.lastMail || Date.now() - S.lastMail > 60000) { req.mail = 1; S.lastMail = Date.now(); }
+    const j = await api(req);
     const wasCurrent = ui.month === M.currentPeriod();
     if (j.delta) {
       const byId = new Map(S.tx.map(t => [t.id, t]));
