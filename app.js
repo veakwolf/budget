@@ -781,7 +781,7 @@ sheet.addEventListener('submit', e => {
   } else delete tx.fixedId;
   const ops = [];
   let learned = '';
-  if (!income && merchant && editing.picked && type !== 'savings') {
+  if (!income && merchant && editing.picked) {
     learned = learn(merchant, category, fixedId);
     if (learned) ops.push({ action: 'settings', settings: C.clone(S.settings) });
   }
