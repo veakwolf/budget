@@ -1,5 +1,5 @@
 /* Offline režim: appka sa načíta aj bez internetu. Dáta idú do Google tabuľky mimo tohto cache. */
-const CACHE = 'rozpocet-v17';
+const CACHE = 'rozpocet-v18';
 const SHELL = [
   './', 'index.html', 'app.css', 'calc.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/apple-touch-icon.png',
@@ -27,7 +27,8 @@ self.addEventListener('fetch', e => {
 
   // Najprv sieť (aby sa aktualizácie prejavili hneď), ale najviac WAIT_MS – potom uložená verzia.
   // Sieť dobehne na pozadí a uloží novú verziu na budúce spustenie.
-  const network = fetch(req).then(res => {
+  // no-cache: vždy sa opýta servera na novú verziu (inak prehliadač drží starú až 10 minút).
+  const network = fetch(req.url, { cache: 'no-cache' }).then(res => {
     if (res && res.ok) {
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(req, copy));
