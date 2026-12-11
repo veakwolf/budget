@@ -270,6 +270,14 @@ function renderOverview() {
   const fc = isCur ? M.forecast(ui.month) : null;
   const fcLine = fc ? `<p class="tempo ${fc.left < 0 ? 'ahead' : 'behind'}">Odhad na konci mesiaca: <b>${fc.left < 0 ? '−' : ''}${money0(Math.abs(fc.left))}</b>${fc.left < 0 ? ' v mínuse' : ' ostane'}</p>` : '';
 
+  const acc = isCur ? M.account() : null;
+  const accHtml = !isCur ? '' : acc ? `<section class="card acc">
+      <div class="acc-top"><span>Na účte teraz</span><b class="num">${money(acc.now)}</b></div>
+      ${acc.fixedLeft || acc.saveLeft ? `<p>Ešte odíde: ${acc.fixedLeft ? 'pevné ' + money(acc.fixedLeft) : ''}${acc.fixedLeft && acc.saveLeft ? ', ' : ''}${acc.saveLeft ? 'sporenie ' + money(acc.saveLeft) : ''}</p>` : ''}
+      <p>Voľných peňazí: <b class="${acc.free < 0 ? 'neg' : ''}">${money(acc.free)}</b>${acc.perDay != null && acc.free > 0 ? `, to je <b>${money(acc.perDay)}</b> na deň` : ''}</p>
+      <button class="link" data-act="balance">Upraviť stav (zadaný ${C.dmy(acc.at)} ${acc.at.slice(11, 16)})</button></section>`
+    : `<section class="card acc"><p>Zadaj aktuálny stav účtu a appka bude vedieť, koľko máš reálne peňazí.</p><button class="btn small" data-act="balance">Zadať stav účtu</button></section>`;
+
   return `${setup}${isCur ? suggestBox() : ''}${dueBanner()}
   <section class="hero">
     <p class="label">${over ? 'Prečerpané' : 'Ostáva tento mesiac'}</p>
@@ -285,6 +293,7 @@ function renderOverview() {
       <div><span class="sw" style="background:var(--amber)"></span>Výdavky<b>${money(d.variable)}</b></div>
     </div>
   </section>
+  ${accHtml}
   <div class="section-h"><h2>Obálky</h2><span>${isCur && pace.frac < 1 ? 'zostatok · čiarka = plán k dnešku' : 'zostatok z limitu'}</span></div>
   <div class="envs">${envs || '<p class="hint">Nastav limity kategórií v Nastaveniach.</p>'}</div>`;
 }
@@ -854,6 +863,13 @@ async function settingsAction(a) {
       setStatus('err', e.message);
       toast(e.message === 'Nesprávny kľúč.' ? 'Kľúč nesedí. Skontroluj ho v Google skripte.' : 'Nepodarilo sa pripojiť: ' + e.message);
     }
+  } else if (a === 'balance') {
+    const cur = M.account();
+    const v = prompt('Koľko máš teraz na bežnom účte (€)? Pozri v aplikácii Tatra banky.', cur ? String(Math.round(cur.now * 100) / 100).replace('.', ',') : '');
+    if (v == null || !v.trim()) return;
+    s.balance = { amount: C.parseMoney(v), at: nowLocal() };
+    saveSettings();
+    toast('Stav účtu uložený');
   } else if (a === 'sync') {
     sync();
   } else if (a === 'export') {

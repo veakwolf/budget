@@ -28,7 +28,8 @@ var BudgetCalc = (function () {
     salaryMin: SALARY_MIN,
     salaryFrom: 'stredna odborna skola elektrotechnicka',
     reserve: { start: 0, from: '', monthly: 200 },
-    ignored: []
+    ignored: [],
+    balance: { amount: 0, at: '' }
   };
 
   /* ---------------- Pomocné ---------------- */
@@ -177,6 +178,8 @@ var BudgetCalc = (function () {
     out.salaryFrom = String(out.salaryFrom == null ? DEFAULT_SETTINGS.salaryFrom : out.salaryFrom);
     var rs = out.reserve && typeof out.reserve === 'object' ? out.reserve : {};
     out.reserve = { start: parseMoney(rs.start), from: /^\d{4}-\d{2}-\d{2}/.test(rs.from) ? String(rs.from).slice(0, 10) : '', monthly: rs.monthly == null ? 200 : parseMoney(rs.monthly) };
+    var bl = out.balance && typeof out.balance === 'object' ? out.balance : {};
+    out.balance = { amount: parseMoney(bl.amount), at: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(bl.at) ? String(bl.at).slice(0, 16) : '' };
     out.ignored = Array.isArray(out.ignored) ? out.ignored.map(String).slice(-200) : [];
     out.v = 2;
     return out;
@@ -513,6 +516,23 @@ var BudgetCalc = (function () {
       return { balance: r.start + moved, from: r.from };
     }
 
+    /* Stav účtu: zadaný zostatok + všetky pohyby zapísané po zadaní.
+       K tomu, čo ešte tento mesiac odíde: nezaplatené pevné platby a zvyšok sporenia. */
+    function account() {
+      var b = S.balance;
+      if (!b.at) return null;
+      var moved = TX.filter(function (t) { return t.date.slice(0, 16) > b.at; }).reduce(function (a, t) { return a + t.amount; }, 0);
+      var now = b.amount + moved;
+      var key = currentPeriod();
+      var d = monthData(key);
+      var unpaid = d.fixedItems.filter(function (f) { return !paidInPeriod(f, key); });
+      var fixedLeft = unpaid.reduce(function (a, f) { return a + f.amount; }, 0);
+      var saveLeft = Math.max(0, d.saving - d.saved);
+      var free = now - fixedLeft - saveLeft;
+      var dl = daysLeft(key);
+      return { now: now, at: b.at, fixedLeft: fixedLeft, unpaid: unpaid, saveLeft: saveLeft, free: free, perDay: dl > 0 ? free / dl : null, days: dl };
+    }
+
     /* Návrhy: platby, ktoré vyzerajú ako pevná platba, a nové opakované predplatné. */
     function suggestions() {
       var out = [];
@@ -553,7 +573,7 @@ var BudgetCalc = (function () {
     }
 
     return {
-      forecast: forecast, history: history, topMerchants: topMerchants, savedIn: savedIn, reserve: reserve, suggestions: suggestions,
+      account: account, forecast: forecast, history: history, topMerchants: topMerchants, savedIn: savedIn, reserve: reserve, suggestions: suggestions,
       isRefund: isRefund, isSalary: isSalary,
       settings: S, tx: TX, today: today,
       cat: cat, guessCategory: guessCategory, txCat: txCat, fixedFor: fixedFor, isIncome: isIncome,

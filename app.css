@@ -328,3 +328,12 @@ main { padding: 4px 16px 0; max-width: 560px; margin: 0 auto; outline: none; }
 .cmp-row small.up { color: var(--coral); }
 .cmp-row small.down { color: var(--mint); }
 .gauge-bar .g-save { background: var(--mint); }
+
+.acc { margin-top: 4px; }
+.acc .acc-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.acc .acc-top span { color: var(--muted); }
+.acc .acc-top b { font: 700 22px/1.2 var(--display); }
+.acc p { margin: 0 0 6px; }
+.acc p b { color: var(--text); }
+.acc p b.neg { color: var(--coral); }
+.link { background: none; border: 0; padding: 4px 0 0; color: var(--muted); font-size: 13px; text-decoration: underline; }
