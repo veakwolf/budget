@@ -615,7 +615,7 @@ function setConn() {
     <input class="input" id="connToken" type="password" value="${esc(S.conn.token)}" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
   <div class="btns"><button class="btn primary" data-act="connect">Uložiť a pripojiť</button><button class="btn" data-act="sync">Synchronizovať</button></div>
   <div class="section-h"><h2>Záloha</h2></div>
-  <div class="btns"><button class="btn small" data-act="export">Stiahnuť zálohu</button><button class="btn small" data-act="import">Obnoviť zo zálohy</button></div>
+  <div class="btns"><button class="btn small" data-act="export">Exportovať dáta</button><button class="btn small" data-act="import">Obnoviť zo zálohy</button></div>
   <input type="file" id="importFile" accept="application/json,.json" hidden>
   <p class="hint mt">Platieb v telefóne: ${S.tx.length} · čaká na odoslanie: ${S.queue.length}</p>`;
 }
@@ -989,10 +989,17 @@ async function settingsAction(a) {
   } else if (a === 'sync') {
     sync();
   } else if (a === 'export') {
-    const blob = new Blob([JSON.stringify({ tx: S.tx, settings: S.settings }, null, 2)], { type: 'application/json' });
+    const name = 'rozpocet-zaloha-' + nowLocal().slice(0, 10) + '.json';
+    const json = JSON.stringify({ tx: S.tx, settings: S.settings }, null, 2);
+    // Na iPhone (appka z plochy) sťahovanie nefunguje – ponúkne zdieľanie (Uložiť do Súborov, AirDrop, mail…).
+    try {
+      const file = new File([json], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Rozpočet – export' }); return; }
+    } catch (err) { if (err && err.name === 'AbortError') return; }
+    const blob = new Blob([json], { type: 'application/json' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = 'rozpocet-zaloha-' + nowLocal().slice(0, 10) + '.json';
+    link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 2000);
   } else if (a === 'import') {
