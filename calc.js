@@ -8,7 +8,7 @@ var BudgetCalc = (function () {
 
   var SALARY_MIN = 850;          // príjem aspoň takto veľký začne nový rozpočtový mesiac
   var REMIND_DAYS = 3;           // koľko dní pred splatnosťou upozorniť
-  var NOT_SPENDING = ['pevne', 'sporenie'];
+  var NOT_SPENDING = ['pevne', 'sporenie', 'pozicka'];
   var MONTHS = ['Január', 'Február', 'Marec', 'Apríl', 'Máj', 'Jún', 'Júl', 'August', 'September', 'Október', 'November', 'December'];
   var PALETTE = ['#5EE0AE', '#F4C152', '#FF9F6B', '#7FB2FF', '#B79BFF', '#FF8FC7', '#6FD3E8', '#C9E265', '#9A9CC0'];
   var DAY = 86400000;
@@ -29,7 +29,8 @@ var BudgetCalc = (function () {
     salaryFrom: 'stredna odborna skola elektrotechnicka',
     reserve: { start: 0, from: '', monthly: 200, day: 10 },
     ignored: [],
-    balance: { amount: 0, at: '' }
+    balance: { amount: 0, at: '' },
+    loan: { name: 'brat', keyword: 'kristian capka', min: 10 }
   };
 
   /* ---------------- Pomocné ---------------- */
@@ -187,6 +188,8 @@ var BudgetCalc = (function () {
     out.reserve = { start: parseMoney(rs.start), from: /^\d{4}-\d{2}-\d{2}/.test(rs.from) ? String(rs.from).slice(0, 10) : '', monthly: rs.monthly == null ? 200 : parseMoney(rs.monthly), day: rs.day === null || rs.day === 0 ? null : (Math.round(Number(rs.day)) >= 1 && Math.round(Number(rs.day)) <= 31 ? Math.round(Number(rs.day)) : 10) };
     var bl = out.balance && typeof out.balance === 'object' ? out.balance : {};
     out.balance = { amount: parseMoney(bl.amount), at: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(bl.at) ? String(bl.at).slice(0, 16) : '' };
+    var ln = out.loan && typeof out.loan === 'object' ? out.loan : {};
+    out.loan = { name: String(ln.name || 'brat'), keyword: String(ln.keyword == null ? 'kristian capka' : ln.keyword), min: ln.min == null ? 10 : parseMoney(ln.min) };
     out.ignored = Array.isArray(out.ignored) ? out.ignored.map(String).slice(-200) : [];
     // v3: oprava starých nastavení – všeobecné slová („platba kartou“) sedeli na všetko,
     // sporenie bolo zadané ako pevná platba, nájom a garáže mestu sa poznajú podľa účtov mesta.
@@ -304,7 +307,19 @@ var BudgetCalc = (function () {
     function isRefund(t) {
       return t.amount > 0 && !!catById[t.category] && NOT_SPENDING.indexOf(t.category) === -1;
     }
-    function isIncome(t) { return t.amount > 0 && t.category !== 'sporenie' && !isRefund(t); }
+    /* Požičané peniaze (bratovi): platba nad limit na jeho meno sa vráti, nie je to výdavok; jeho platba späť nie je príjem. */
+    var loanKey = norm(S.loan.keyword).trim();
+    function isLoan(t) {
+      if (!loanKey || t.fixedId) return false;
+      if (t.category && t.category !== 'ostatne' && t.category !== 'prijem' && t.category !== 'pozicka') return false;
+      if (t.category === 'pozicka') return true;
+      if (hay(t).indexOf(loanKey) === -1) return false;
+      return t.amount > 0 || -t.amount > S.loan.min;
+    }
+    function loanOwed() {
+      return Math.round(TX.filter(isLoan).reduce(function (a, t) { return a - t.amount; }, 0) * 100) / 100;
+    }
+    function isIncome(t) { return t.amount > 0 && t.category !== 'sporenie' && !isRefund(t) && !isLoan(t); }
     var salaryKey = norm(S.salaryFrom).trim();
     function isSalary(t) {
       if (!isIncome(t)) return false;
@@ -313,6 +328,7 @@ var BudgetCalc = (function () {
     }
 
     function txCat(t) {
+      if (isLoan(t)) return 'pozicka';
       if (isRefund(t)) return t.category;
       if (isIncome(t)) return 'prijem';
       if (t.fixedId && fixedFor(t)) return 'pevne';
@@ -718,7 +734,7 @@ var BudgetCalc = (function () {
 
     return {
       account: account, forecast: forecast, fixedAmt: fixedAmt, fixedLeftIn: fixedLeftIn, history: history, topMerchants: topMerchants, savedIn: savedIn, reserve: reserve, suggestions: suggestions,
-      isRefund: isRefund, isSalary: isSalary,
+      isRefund: isRefund, isSalary: isSalary, isLoan: isLoan, loanOwed: loanOwed,
       settings: S, tx: TX, today: today,
       cat: cat, guessCategory: guessCategory, txCat: txCat, fixedFor: fixedFor, isIncome: isIncome,
       salaryAt: salaryAt, periodStart: periodStart, periodEnd: periodEnd, expectedEnd: expectedEnd,

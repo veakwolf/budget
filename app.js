@@ -206,12 +206,14 @@ function txTitle(t) {
   const cid = M.txCat(t);
   if (cid === 'pevne') { const fx = M.fixedFor(t); if (fx) return fx.name; }
   if (cid === 'sporenie' || t.category === 'sporenie') return t.amount < 0 ? 'Na sporiaci účet' : 'Zo sporiaceho účtu';
+  if (cid === 'pozicka') return (t.amount < 0 ? 'Požičané: ' : 'Vrátené: ') + (pretty(t.merchant) || S.settings.loan.name);
   if (M.isSalary(t)) return 'Výplata';
   return pretty(t.merchant) || M.cat(cid).name;
 }
 function catOf(t) {
   const cid = M.txCat(t);
   if (cid === 'prijem') return { id: cid, name: 'Príjem', color: 'var(--mint)' };
+  if (cid === 'pozicka') return { id: cid, name: t.amount < 0 ? 'Vráti sa' : 'Vrátené', color: '#6FD3E8' };
   const c = M.cat(cid);
   return { id: cid, name: M.isRefund(t) ? 'Vrátené · ' + c.name : c.name, color: c.color };
 }
@@ -281,6 +283,7 @@ function renderOverview() {
   if (acc.saveLeft) items.push(`<div class="goes-row"><span>Sporenie<small>trvalý príkaz</small></span><b class="num">${money(acc.saveLeft)}</b></div>`);
   const all = pace.all && pace.frac < 1 && pace.all.state === 'ahead' ? pace.all : null;
   const neg = acc.now < 0;
+  const owed = M.loanOwed();
   return `${setupCard()}${suggestBox()}${dueBanner()}
   <section class="hero">
     <button class="hero-btn" data-act="balance" aria-label="Upraviť stav účtu">
@@ -292,6 +295,7 @@ function renderOverview() {
     <div class="acc-box">
       ${goes ? `<button data-act="toggle-goes" class="goes-head${ui.showGoes ? ' open' : ''}"><span>Do výplaty ešte odíde</span><span><b class="num">${money(goes)}</b>${ICON.chev}</span></button>
       ${ui.showGoes ? `<div class="goes-list">${items.join('')}</div>` : ''}` : '<div class="goes-head"><span>Všetky pevné platby sú zaplatené</span></div>'}
+      ${owed > 0.009 ? `<button class="goes-head owed" data-act="loan-return"><span>${esc(pretty(S.settings.loan.name))} ti má vrátiť</span><span><b class="num">${money(owed)}</b>${ICON.chev}</span></button>` : ''}
     </div>
   </section>
   ${envelopes(d, pace)}`;
@@ -600,6 +604,12 @@ function setMoney() {
   <p class="hint">B-mail o presune na vlastný sporiaci účet banka neposiela, preto ho appka v tento deň započíta sama.</p>
   <label class="field mt"><span>Na sporiacom účte teraz (€)${res ? ' · zadané ' + C.dmy(res.from) : ''}</span>
     <input class="input short" inputmode="decimal" value="${s.reserve.from ? String(s.reserve.start).replace('.', ',') : ''}" data-resstart></label>
+  <div class="section-h"><h2>Požičiavanie</h2></div>
+  <p class="hint">Platby na toto meno nad zvolenú sumu sa nerátajú do výdavkov, ale ako požičané. Keď ti peniaze vráti, odpočítajú sa.</p>
+  <div class="two">
+    <label class="field"><span>Meno v platbe</span><input class="input" value="${esc(s.loan.keyword)}" data-loankw></label>
+    <label class="field"><span>Od sumy (€)</span><input class="input" inputmode="decimal" value="${String(s.loan.min).replace('.', ',')}" data-loanmin></label>
+  </div>
   ${sav ? `<label class="field mt"><span>Presuny na sporenie spoznám podľa (napr. číslo sporiaceho účtu)</span>
     <input class="input" value="${esc(sav.keywords.join(', '))}" data-cat-kw="sporenie"></label>` : ''}`;
 }
@@ -909,6 +919,8 @@ function onSettingsInput(e) {
   else if ('remindday' in d) { const n = Math.round(C.parseMoney(el.value)); s.remindDay = n >= 1 && n <= 28 ? n : 15; }
   else if ('salaryfrom' in d) { s.salaryFrom = el.value.trim(); }
   else if ('resstart' in d) { s.reserve.start = C.parseMoney(el.value); s.reserve.from = C.ymd(new Date()); }
+  else if ('loankw' in d) { s.loan.keyword = el.value.trim(); }
+  else if ('loanmin' in d) { s.loan.min = C.parseMoney(el.value); }
   else if ('resday' in d) { const n = Math.round(C.parseMoney(el.value)); s.reserve.day = n >= 1 && n <= 31 ? n : null; }
   else if ('resgoal' in d) { s.reserve.monthly = C.parseMoney(el.value); }
   else if ('payday' in d) { s.payday = Math.min(28, Math.max(1, Math.round(C.parseMoney(el.value)) || 9)); }
@@ -970,6 +982,12 @@ async function settingsAction(a) {
       setStatus('err', e.message);
       toast(e.message === 'Nesprávny kľúč.' ? 'Kľúč nesedí. Skontroluj ho v Google skripte.' : 'Nepodarilo sa pripojiť: ' + e.message);
     }
+  } else if (a === 'loan-return') {
+    const owed = M.loanOwed();
+    const v = prompt(`Koľko ti vrátil mimo účtu (napr. v hotovosti)? Ak vráti na účet, odpočíta sa samo.\nDlží ešte ${money(owed)}.`, String(owed).replace('.', ','));
+    if (v == null || !C.parseMoney(v)) return;
+    commit({ action: 'upsert', tx: C.normalizeTx({ id: uid(), date: nowLocal(), amount: Math.abs(C.parseMoney(v)), merchant: S.settings.loan.name, category: 'pozicka', note: 'vrátené mimo účtu', source: 'manual' }) });
+    toast('Zapísané');
   } else if (a === 'toggle-goes') {
     ui.showGoes = !ui.showGoes;
     render();

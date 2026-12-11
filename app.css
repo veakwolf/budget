@@ -500,3 +500,4 @@ html, body, button, a, input, select, textarea, label { touch-action: manipulati
 
 .env.idle .n, .env.idle .r { color: var(--muted); }
 .env.idle .n::before { opacity: .55; }
+.goes-head.owed { border-top: 1px solid var(--line); }
