@@ -160,9 +160,11 @@ var BudgetCalc = (function () {
         keywords: kw,
         day: day >= 1 && day <= 31 ? day : null,
         every: [1, 2, 3, 6, 12].indexOf(every) > -1 ? every : 1,
-        remind: f.remind !== false
+        remind: f.remind !== false,
+        // Strháva banka sama, B-mail o tom nechodí (poplatok za účet posledný deň mesiaca).
+        auto: f.auto != null ? !!f.auto : (f.id === 'banka' || /poplatok za ucet/.test(norm(f.name)))
       };
-    });
+    }).map(function (f) { if (f.auto && !f.day) f.day = 31; return f; });
     out.income = (out.income || []).map(function (f) {
       return { id: String(f.id || uid()), name: String(f.name || ''), amount: parseMoney(f.amount) };
     });
@@ -302,10 +304,23 @@ var BudgetCalc = (function () {
       return best;
     }
 
+    // Dni, keď banka strhla automatickú platbu (deň splatnosti, bez dňa posledný deň mesiaca), za posledný rok až po dnes.
+    function autoDates(f) {
+      var out = [];
+      for (var i = -12; i <= 0; i++) {
+        var d = dueOn(now.getFullYear(), now.getMonth() + i, f.day || 31);
+        if (d <= today) out.push(d);
+      }
+      return out;
+    }
+
     // Všetky úhrady pevnej platby: nájdené platby + ručne odškrtnuté mesiace.
     function paymentsFor(f) {
       var list = TX.filter(function (t) { return fixedFor(t) === f; })
         .map(function (t) { return { date: t.date.slice(0, 10), tx: t }; });
+      if (f.auto) autoDates(f).forEach(function (d) {
+        if (!list.some(function (p) { return Math.abs(daysBetween(p.date, d)) <= 5; })) list.push({ date: d, tx: null, auto: true });
+      });
       Object.keys(S.paid).forEach(function (key) {
         var v = S.paid[key] && S.paid[key][f.id];
         if (!v || !/^\d{4}-\d{2}$/.test(key)) return;
@@ -522,6 +537,11 @@ var BudgetCalc = (function () {
       var b = S.balance;
       if (!b.at) return null;
       var moved = TX.filter(function (t) { return t.date.slice(0, 16) > b.at; }).reduce(function (a, t) { return a + t.amount; }, 0);
+      // Automatické platby bez B-mailu (poplatok za účet) strhnuté po zadaní stavu.
+      S.fixed.forEach(function (f) {
+        if (!f.auto) return;
+        paymentsFor(f).forEach(function (p) { if (p.auto && p.date + 'T23:59' > b.at) moved -= f.amount; });
+      });
       var now = b.amount + moved;
       var key = currentPeriod();
       var d = monthData(key);

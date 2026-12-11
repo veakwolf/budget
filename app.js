@@ -430,7 +430,7 @@ function renderFixed() {
     const counted = d.fixedItems.includes(x);
     let line, cls = '';
     if (paid) {
-      line = 'Zaplatené ' + C.dmy(paid.date) + (paid.tx ? (SOURCES[paid.tx.source] ? ' · ' + SOURCES[paid.tx.source] : '') : ' · ručne') + (isCur && st.next ? ' · ďalšia ' + C.dmy(st.next) : '');
+      line = 'Zaplatené ' + C.dmy(paid.date) + (paid.tx ? (SOURCES[paid.tx.source] ? ' · ' + SOURCES[paid.tx.source] : '') : paid.auto ? ' · strhla banka' : ' · ručne') + (isCur && st.next ? ' · ďalšia ' + C.dmy(st.next) : '');
       cls = ' done';
     } else if (isCur) {
       line = C.dueText(st);
@@ -472,6 +472,7 @@ function renderSettings() {
           ${Object.keys(EVERY).map(k => `<option value="${k}"${Number(k) === x.every ? ' selected' : ''}>${EVERY[k]}</option>`).join('')}
         </select>
         <label class="tick"><input type="checkbox" data-fix-remind="${esc(x.id)}"${x.remind ? ' checked' : ''}> upozorniť</label>
+        <label class="tick"><input type="checkbox" data-fix-auto="${esc(x.id)}"${x.auto ? ' checked' : ''}> strháva banka sama</label>
       </div>
     </div>`).join('');
   const incRows = s.income.map(x => `
@@ -797,6 +798,7 @@ function onSettingsInput(e) {
   else if (d.fixDay) { const n = Math.round(C.parseMoney(el.value)); find(s.fixed, d.fixDay).day = n >= 1 && n <= 31 ? n : null; }
   else if (d.fixEvery) find(s.fixed, d.fixEvery).every = Number(el.value) || 1;
   else if (d.fixRemind) find(s.fixed, d.fixRemind).remind = el.checked;
+  else if (d.fixAuto) find(s.fixed, d.fixAuto).auto = el.checked;
   else if (d.incName) find(s.income, d.incName).name = el.value;
   else if (d.incAmt) find(s.income, d.incAmt).amount = C.parseMoney(el.value);
   else if ('salarymin' in d) { s.salaryMin = C.parseMoney(el.value) || C.SALARY_MIN; }
