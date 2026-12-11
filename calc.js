@@ -313,8 +313,17 @@ var BudgetCalc = (function () {
       if (!loanKey || t.fixedId) return false;
       if (t.category && t.category !== 'ostatne' && t.category !== 'prijem' && t.category !== 'pozicka') return false;
       if (t.category === 'pozicka') return true;
-      if (hay(t).indexOf(loanKey) === -1) return false;
-      return t.amount > 0 || -t.amount > S.loan.min;
+      var h = hay(t);
+      if (h.indexOf(loanKey) > -1) return t.amount > 0 || -t.amount > S.loan.min;
+      // Vrátené z jeho účtu, aj keď je meno v B-maili napísané inak: rovnaké číslo účtu ako pri požičaní.
+      if (t.amount > 0) { var acc = accountOf(t); return !!acc && loanAccounts().indexOf(acc) > -1; }
+      return false;
+    }
+    function accountOf(t) { var m = /(\d{10})\s*$/.exec(String(t.note || '').trim()) || /(\d{10})\s*$/.exec(String(t.merchant || '').replace(/\s/g, '')); return m ? m[1] : ''; }
+    var loanAccCache = null;
+    function loanAccounts() {
+      if (!loanAccCache) loanAccCache = TX.filter(function (t) { return t.amount < 0 && hay(t).indexOf(loanKey) > -1; }).map(accountOf).filter(Boolean);
+      return loanAccCache;
     }
     function loanOwed() {
       return Math.round(TX.filter(isLoan).reduce(function (a, t) { return a - t.amount; }, 0) * 100) / 100;
