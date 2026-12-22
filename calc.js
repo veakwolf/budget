@@ -340,7 +340,6 @@ var BudgetCalc = (function () {
       if (explicit && explicit !== 'ostatne') return explicit;
       if (fixedFor(t)) return 'pevne';
       // „Ostatné“ je len predvolená kategória – ak text sedí na sporenie alebo inú obálku, vyhrá ona.
-      if (explicit && explicit !== 'ostatne') return explicit;
       return guessCategory(t.merchant + ' ' + t.note);
     }
 
@@ -581,31 +580,10 @@ var BudgetCalc = (function () {
           : elapsed < 4 && spent <= limit ? 'early' // prvé dni je tempo skreslené jedným veľkým nákupom
           : diff > tol ? 'ahead' : diff < -tol ? 'behind' : 'even';
         return {
-          limit: limit, spent: spent, expected: expected, diff: diff, state: state,
-          projected: elapsed >= 5 && frac > 0 && frac < 1 ? spent / frac : null
+          limit: limit, spent: spent, expected: expected, diff: diff, state: state
         };
       }
       return { frac: frac, elapsed: elapsed, total: total, envs: envs, all: sumLimit > 0 ? one(sumLimit, sumSpent) : null };
-    }
-
-    /* Odhad na koniec mesiaca: výdavky doteraz + priemerné denné tempo na zvyšné dni. */
-    function forecast(key) {
-      if (key !== currentPeriod() || waitingSalary(key)) return null;
-      var start = periodStart(key).slice(0, 10), end = expectedEnd(key).slice(0, 10);
-      var total = Math.max(1, daysBetween(start, end));
-      var elapsed = Math.min(total, Math.max(1, daysBetween(start, today) + 1));
-      if (elapsed < 4) return null;
-      var d = monthData(key);
-      // Tempo z tohto mesiaca, zmiernené priemerom posledných mesiacov (jeden veľký nákup ho nerozhodí).
-      var daily = d.variable / elapsed;
-      var hist = history(key, 3).filter(function (h) { return h.key !== key && h.variable > 0; });
-      if (hist.length) {
-        var avgDaily = hist.reduce(function (a, h) { return a + h.variable / h.days; }, 0) / hist.length;
-        var w = elapsed / total;
-        daily = daily * w + avgDaily * (1 - w);
-      }
-      var variable = d.variable + daily * (total - elapsed);
-      return { variable: variable, left: d.income - d.fixed - d.saving - variable };
     }
 
     /* Posledných n mesiacov (staršie prvé), pre porovnanie. */
@@ -616,8 +594,7 @@ var BudgetCalc = (function () {
         var hasTx = TX.some(function (t) { return t.date.slice(0, 7) <= shiftMonth(k, 1); }) && TX.some(function (t) { return t.date.slice(0, 7) <= k; });
         if (!hasTx) continue;
         var d = monthData(k);
-        var days = Math.max(1, daysBetween(periodStart(k).slice(0, 10), (k === currentPeriod() ? today : expectedEnd(k).slice(0, 10))));
-        out.push({ key: k, variable: d.variable, fixed: d.fixed, income: d.incomeLogged, byCat: d.byCat, saved: savedIn(k), days: days });
+        out.push({ key: k, variable: d.variable, fixed: d.fixed, income: d.incomeLogged, byCat: d.byCat, saved: d.saved });
       }
       return out;
     }
@@ -737,7 +714,7 @@ var BudgetCalc = (function () {
     }
 
     return {
-      account: account, forecast: forecast, fixedAmt: fixedAmt, fixedLeftIn: fixedLeftIn, history: history, topMerchants: topMerchants, savedIn: savedIn, reserve: reserve, suggestions: suggestions,
+      account: account, fixedAmt: fixedAmt, fixedLeftIn: fixedLeftIn, history: history, topMerchants: topMerchants, savedIn: savedIn, reserve: reserve, suggestions: suggestions,
       isRefund: isRefund, isSalary: isSalary, isLoan: isLoan, loanOwed: loanOwed,
       settings: S, tx: TX, today: today,
       cat: cat, guessCategory: guessCategory, txCat: txCat, fixedFor: fixedFor, isIncome: isIncome,

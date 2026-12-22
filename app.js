@@ -435,7 +435,7 @@ function renderTx() {
   if (q) tx = tx.filter(t => C.norm(t.merchant + ' ' + txTitle(t) + ' ' + t.note + ' ' + catOf(t).name + ' ' + String(Math.abs(t.amount)).replace('.', ',')).includes(q));
   if (ui.filter) tx = tx.filter(t => M.txCat(t) === ui.filter);
   const fcat = ui.filter ? (ui.filter === 'prijem' ? { name: 'Príjmy' } : M.cat(ui.filter)) : null;
-  const chipList = S.settings.categories.filter(c => c.id !== 'pevne' || true).concat([{ id: 'prijem', name: 'Príjmy', color: 'var(--mint)' }]);
+  const chipList = S.settings.categories.concat([{ id: 'prijem', name: 'Príjmy', color: 'var(--mint)' }]);
   const chips = ui.showFilter ? `<div class="chips">${chipList.map(c => `<button class="chip${ui.filter === c.id ? ' on' : ''}" style="--c:${color(c.color)}" data-filter="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>` : '';
   const top = `<div class="searchbar"><label class="search">${ICON.search}<input id="search" type="search" placeholder="Hľadať v celej histórii" value="${esc(ui.q)}" autocomplete="off"></label>
     <button class="icon-btn sq${ui.showFilter || ui.filter ? ' on' : ''}" data-act="toggle-filter" aria-label="Filter">${ICON.filter}</button></div>
@@ -627,7 +627,6 @@ function setConn() {
   <p class="hint mt">Platieb v telefóne: ${S.tx.length} · čaká na odoslanie: ${S.queue.length}</p>`;
 }
 
-
 /* ---------------- Add / edit sheet ---------------- */
 
 const wrap = document.getElementById('sheetWrap');
@@ -738,7 +737,6 @@ sheet.addEventListener('click', e => {
   }
 });
 
-
 // Zapamätá si obchod pre kategóriu alebo pevnú platbu, aby si to nabudúce nemusel meniť.
 function learn(merchant, catId, fixedId) {
   const key = C.merchantKey(merchant);
@@ -797,7 +795,6 @@ sheet.addEventListener('submit', e => {
   closeSheet();
   toast(learned || (isNew ? 'Platba pridaná' : 'Uložené'));
 });
-
 
 wrap.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !wrap.hidden) closeSheet(); });
