@@ -645,6 +645,35 @@ function setConn() {
 const wrap = document.getElementById('sheetWrap');
 const sheet = document.getElementById('sheet');
 let editing = null;
+let asking = null;
+
+// Okno na jednu sumu (stav účtu, vrátená pôžička) s číselnou klávesnicou.
+function askAmount({ title, hint, value, onSave }) {
+  asking = onSave;
+  sheet.innerHTML = `<div class="grab"></div>
+    <h2>${esc(title)}</h2>
+    <input class="amount-in" id="fAsk" inputmode="decimal" placeholder="0,00" value="${esc(value)}" aria-label="Suma">
+    <p class="amount-cur">eur</p>
+    <p class="hint">${esc(hint)}</p>
+    <div class="btns"><button type="button" class="btn" data-close>Zrušiť</button><button type="submit" class="btn primary">Uložiť</button></div>`;
+  sheet.style.transform = '';
+  wrap.hidden = false;
+  document.getElementById('fAsk').select();
+}
+
+// Obchody, kde za posledné tri mesiace platíš najčastejšie.
+function frequentShops() {
+  const since = C.addMonths(M.today, -3);
+  const shops = {};
+  M.tx.forEach(t => {
+    const key = C.merchantKey(t.merchant), cat = M.txCat(t);
+    if (!key || /^\d/.test(key) || t.amount >= 0 || t.date < since || C.NOT_SPENDING.includes(cat)) return;
+    const s = shops[key] = shops[key] || { count: 0, date: '' };
+    s.count++;
+    if (t.date > s.date) Object.assign(s, { date: t.date, cat, name: pretty(t.merchant).split(' ').slice(0, 2).join(' ') });
+  });
+  return Object.values(shops).sort((a, b) => b.count - a.count || b.date.localeCompare(a.date)).slice(0, 5);
+}
 
 function openSheet(tx) {
   const isNew = !tx;
@@ -657,6 +686,7 @@ function openSheet(tx) {
   editing.fixedPick = fx ? fx.id : (S.settings.fixed[0] || {}).id || '';
   const income = tx ? tx.amount > 0 : ui.filter === 'prijem';
   const spendCats = S.settings.categories.filter(c => !C.NOT_SPENDING.includes(c.id));
+  const shops = isNew && !income ? frequentShops() : [];
   sheet.innerHTML = `<div class="grab"></div>
     <h2>${isNew ? 'Nová platba' : 'Platba'}</h2>
     <div class="seg" data-seg="kind">
@@ -666,6 +696,7 @@ function openSheet(tx) {
     <input class="amount-in" id="fAmount" inputmode="decimal" placeholder="0,00" value="${editing.amount ? String(Math.abs(editing.amount)).replace('.', ',') : ''}" aria-label="Suma">
     <p class="amount-cur">eur</p>
     <label class="field"><span>Obchod alebo popis</span><input class="input" id="fMerchant" value="${esc(editing.merchant)}" placeholder="napr. Tesco"></label>
+    ${shops.length ? `<div class="cats shops">${shops.map(s => `<button type="button" class="chip" style="--c:${color(M.cat(s.cat).color)}" data-shop="${esc(s.name)}" data-shopcat="${esc(s.cat)}">${esc(s.name)}</button>`).join('')}</div>` : ''}
     <div class="out-only" ${income ? 'hidden' : ''}>
       <div class="seg three" data-seg="type">
         <button type="button" data-type="normal">Bežný</button>
@@ -711,7 +742,7 @@ function drawSheet() {
   if (sel && editing.fixedPick) sel.value = editing.fixedPick;
 }
 
-function closeSheet() { wrap.hidden = true; editing = null; }
+function closeSheet() { wrap.hidden = true; editing = null; asking = null; }
 
 // Kým typ a kategóriu nevyberieš sám, appka ich háda podľa názvu obchodu.
 sheet.addEventListener('input', e => {
@@ -736,10 +767,20 @@ sheet.addEventListener('click', e => {
     sheet.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('on', b === k));
     sheet.querySelector('.out-only').hidden = k.dataset.kind === 'in';
     sheet.querySelector('.in-only').hidden = k.dataset.kind !== 'in';
+    const shops = sheet.querySelector('.shops');
+    if (shops) shops.hidden = k.dataset.kind === 'in';
     return;
   }
   const ty = e.target.closest('button[data-type]');
   if (ty) { editing.type = ty.dataset.type; editing.picked = true; drawSheet(); return; }
+  const shop = e.target.closest('[data-shop]');
+  if (shop) {
+    document.getElementById('fMerchant').value = shop.dataset.shop;
+    editing.type = 'normal';
+    editing.category = shop.dataset.shopcat;
+    drawSheet();
+    return;
+  }
   const p = e.target.closest('[data-pick]');
   if (p) { editing.category = p.dataset.pick; editing.picked = true; drawSheet(); return; }
   if (e.target.closest('[data-act="delete"]')) {
@@ -772,6 +813,14 @@ function learn(merchant, catId, fixedId) {
 
 sheet.addEventListener('submit', e => {
   e.preventDefault();
+  if (asking) {
+    const v = document.getElementById('fAsk').value;
+    if (!/\d/.test(v)) { toast('Zadaj sumu.'); return; }
+    const save = asking;
+    closeSheet();
+    save(C.parseMoney(v));
+    return;
+  }
   const amt = Math.abs(C.parseMoney(document.getElementById('fAmount').value));
   if (!amt) { toast('Zadaj sumu.'); document.getElementById('fAmount').focus(); return; }
   const income = sheet.dataset.kind === 'in';
@@ -995,10 +1044,16 @@ async function settingsAction(a) {
     }
   } else if (a === 'loan-return') {
     const owed = M.loanOwed();
-    const v = prompt(`Koľko ti vrátil mimo účtu (napr. v hotovosti)? Ak vráti na účet, odpočíta sa samo.\nDlží ešte ${money(owed)}.`, String(owed).replace('.', ','));
-    if (v == null || !C.parseMoney(v)) return;
-    commit({ action: 'upsert', tx: C.normalizeTx({ id: uid(), date: nowLocal(), amount: Math.abs(C.parseMoney(v)), merchant: S.settings.loan.name, category: 'pozicka', note: 'vrátené mimo účtu', source: 'manual' }) });
-    toast('Zapísané');
+    askAmount({
+      title: 'Vrátené mimo účtu',
+      hint: `Napríklad v hotovosti. Ak vráti na účet, odpočíta sa samo. Dlží ešte ${money(owed)}.`,
+      value: String(owed).replace('.', ','),
+      onSave: v => {
+        if (!v) return;
+        commit({ action: 'upsert', tx: C.normalizeTx({ id: uid(), date: nowLocal(), amount: Math.abs(v), merchant: S.settings.loan.name, category: 'pozicka', note: 'vrátené mimo účtu', source: 'manual' }) });
+        toast('Zapísané');
+      }
+    });
   } else if (a === 'toggle-goes') {
     ui.showGoes = !ui.showGoes;
     render();
@@ -1007,11 +1062,16 @@ async function settingsAction(a) {
     render();
   } else if (a === 'balance') {
     const cur = M.account();
-    const v = prompt('Koľko máš teraz na bežnom účte (€)? Pozri v aplikácii Tatra banky.', cur ? String(Math.round(cur.now * 100) / 100).replace('.', ',') : '');
-    if (v == null || !v.trim()) return;
-    s.balance = { amount: C.parseMoney(v), at: nowLocal() };
-    saveSettings();
-    toast('Stav účtu uložený');
+    askAmount({
+      title: 'Stav bežného účtu',
+      hint: 'Pozri v aplikácii banky. Ďalšie platby sa odpočítajú samy.',
+      value: cur ? String(Math.round(cur.now * 100) / 100).replace('.', ',') : '',
+      onSave: v => {
+        S.settings.balance = { amount: v, at: nowLocal() };
+        saveSettings();
+        toast('Stav účtu uložený');
+      }
+    });
   } else if (a === 'sync') {
     sync();
   } else if (a === 'export') {

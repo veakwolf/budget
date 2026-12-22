@@ -564,7 +564,10 @@ textarea.input { resize: vertical; font-size: 15px; }
   margin-bottom: 8px;
 }
 details.adv { margin-top: 10px; }
-.shops { margin: -6px 0 16px; }
+.shops { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: -6px -16px 16px; padding: 0 16px; }
+.shops::-webkit-scrollbar { display: none; }
+.cats.shops .chip::before { content: none; }
+.shops[hidden] { display: none; }
 details.adv > summary {
   list-style: none;
   display: flex;
