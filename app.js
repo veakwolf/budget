@@ -69,12 +69,16 @@ function dayLabel(dateStr) {
 
 async function api(body) {
   // Bez hlavičky Content-Type (text/plain), aby prehliadač nerobil predbežný CORS dotaz, ktorý Google skript nevie.
-  const res = await fetch(S.conn.url, {
-    method: 'POST',
-    body: JSON.stringify(Object.assign({}, body, { token: S.conn.token }))
-  });
-  if (!res.ok) throw new Error('Server odpovedal chybou ' + res.status + '.');
-  const j = await res.json();
+  let res;
+  try {
+    res = await fetch(S.conn.url, {
+      method: 'POST',
+      body: JSON.stringify(Object.assign({}, body, { token: S.conn.token })),
+      signal: AbortSignal.timeout ? AbortSignal.timeout(60000) : undefined
+    });
+  } catch (e) { throw new Error('Google skript neodpovedá.'); }
+  if (!res.ok) throw new Error('Google skript odpovedal chybou ' + res.status + '.');
+  const j = await res.json().catch(() => { throw new Error('Google skript nevrátil dáta. Skontroluj adresu a nasadenie.'); });
   if (!j.ok) throw new Error(j.error || 'Neznáma chyba servera.');
   return j;
 }
@@ -101,6 +105,13 @@ function commit(ops) {
   save();
   render();
   sync();
+}
+
+function linkFixed(id, fixedId) {
+  const links = S.settings.links;
+  if ((links[id] || '') === (fixedId || '')) return false;
+  if (fixedId) links[id] = fixedId; else delete links[id];
+  return true;
 }
 
 function saveSettings() { commit({ action: 'settings', settings: C.clone(S.settings) }); }
@@ -146,6 +157,7 @@ async function sync(opts) {
       if (!(Number(j.settings.v) >= 2) && !S.queue.some(o => o.action === 'settings')) S.queue.push({ action: 'settings', settings: C.clone(S.settings) });
     }
     S.queue.forEach(applyOp); // zmeny urobené počas synchronizácie
+    S.tx.forEach(t => { if (S.settings.links[t.id]) t.fixedId = S.settings.links[t.id]; });
     M = model();
     if (wasCurrent) ui.month = M.currentPeriod();
     S.lastSync = Date.now();
@@ -361,6 +373,7 @@ function suggestAction(id, yes) {
   let msg = 'Dobre, už sa nebudem pýtať';
   if (yes && g.type === 'fixed') {
     ops.push({ action: 'upsert', tx: C.normalizeTx(Object.assign({}, g.tx, { fixedId: g.f.id, category: 'pevne' })) });
+    linkFixed(g.tx.id, g.f.id);
     msg = learn(g.tx.merchant, 'pevne', g.f.id) || `Odškrtnuté: ${g.f.name}`;
   } else if (yes && g.type === 'sub') {
     S.settings.fixed.push({ id: uid(), name: pretty(g.name), amount: g.amount, keywords: [g.key], day: g.day, every: 1, remind: true, auto: false });
@@ -786,10 +799,8 @@ sheet.addEventListener('submit', e => {
   } else delete tx.fixedId;
   const ops = [];
   let learned = '';
-  if (!income && merchant && editing.picked) {
-    learned = learn(merchant, category, fixedId);
-    if (learned) ops.push({ action: 'settings', settings: C.clone(S.settings) });
-  }
+  if (!income && merchant && editing.picked) learned = learn(merchant, category, fixedId);
+  if (linkFixed(tx.id, tx.fixedId) || learned) ops.push({ action: 'settings', settings: C.clone(S.settings) });
   ops.unshift({ action: 'upsert', tx: C.normalizeTx(tx) });
   commit(ops);
   closeSheet();
@@ -926,15 +937,17 @@ function onSettingsInput(e) {
   // Uloží sa bez prekreslenia, aby písanie neskákalo.
   settingsDirty = true;
   clearTimeout(settingsTimer);
-  settingsTimer = setTimeout(() => {
-    S.queue = S.queue.filter(o => o.action !== 'settings');
-    S.queue.push({ action: 'settings', settings: C.clone(S.settings) });
-    settingsDirty = false;
-    save();
-    M = model();
-    ui.month = M.currentPeriod();
-    sync();
-  }, 900);
+  settingsTimer = setTimeout(flushSettings, 900);
+}
+function flushSettings() {
+  clearTimeout(settingsTimer);
+  S.queue = S.queue.filter(o => o.action !== 'settings');
+  S.queue.push({ action: 'settings', settings: C.clone(S.settings) });
+  settingsDirty = false;
+  save();
+  M = model();
+  ui.month = M.currentPeriod();
+  sync();
 }
 view.addEventListener('input', e => { if (e.target.type !== 'checkbox' && e.target.tagName !== 'SELECT') onSettingsInput(e); });
 view.addEventListener('change', e => {
@@ -1043,6 +1056,7 @@ function toast(msg, actionLabel, action) {
 /* Po návrate do appky (napr. po platbe Apple Pay) načíta nové platby. */
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') sync({ lazy: true });
+  else if (settingsDirty) flushSettings(); // appku zavreli skôr, než sa zmena uložila
 });
 window.addEventListener('online', () => sync());
 

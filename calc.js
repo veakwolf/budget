@@ -192,6 +192,10 @@ var BudgetCalc = (function () {
     var ln = out.loan && typeof out.loan === 'object' ? out.loan : {};
     out.loan = { name: String(ln.name || DEFAULT_SETTINGS.loan.name), keyword: String(ln.keyword == null ? '' : ln.keyword), min: ln.min == null ? 10 : parseMoney(ln.min) };
     out.ignored = Array.isArray(out.ignored) ? out.ignored.map(String).slice(-200) : [];
+    // Ručné priradenie platby k pevnej platbe (id platby → id pevnej platby alebo „none“); hárok s platbami naň nemá stĺpec.
+    var links = out.links && typeof out.links === 'object' ? out.links : {};
+    out.links = {};
+    Object.keys(links).slice(-300).forEach(function (id) { out.links[id] = String(links[id]); });
     // v3: oprava starých nastavení – všeobecné slová („platba kartou“) sedeli na všetko,
     // sporenie bolo zadané ako pevná platba.
     if (version < 3) {
@@ -223,7 +227,12 @@ var BudgetCalc = (function () {
   function model(data, nowArg) {
     var now = nowArg || new Date();
     var S = data.settings && data.settings.v >= 6 ? data.settings : normalizeSettings(data.settings, null, now);
-    var TX = (data.tx || []).map(normalizeTx);
+    var links = S.links || {};
+    var TX = (data.tx || []).map(function (t) {
+      t = normalizeTx(t);
+      if (!t.fixedId && links[t.id]) t.fixedId = links[t.id];
+      return t;
+    });
     var today = ymd(now);
     var thisMonth = monthKey(now);
     var catById = {};
