@@ -55,8 +55,8 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 function color(c) { return /^#[0-9a-f]{3,8}$/i.test(c) || /^var\(--[a-z]+\)$/.test(c) ? c : '#9A9CC0'; }
-function money(n) { return eur.format(Math.round(n * 100) / 100); }
-function money0(n) { return eur0.format(Math.round(n)); }
+function money(n) { return eur.format(Math.round(n * 100) / 100).replace('-', '−'); }
+function money0(n) { return eur0.format(Math.round(n)).replace('-', '−'); }
 function nowLocal() { return C.local(new Date()); }
 function dayLabel(dateStr) {
   const diff = C.daysBetween(dateStr.slice(0, 10), C.ymd(new Date()));
@@ -348,7 +348,7 @@ function envelopes(d, pace) {
 
 function setupCard() {
   if (S.conn.url) return '';
-  return `<div class="card"><h3>Pripoj Google tabuľku</h3>
+  return `<div class="card"><h2>Pripoj Google tabuľku</h2>
     <p>Kým nie je pripojená, platby sa ukladajú len v tomto telefóne a nič sa nezapisuje automaticky.</p>
     <button class="btn primary" data-go="settings" data-sub="conn">Pripojiť</button></div>`;
 }
@@ -356,7 +356,7 @@ function setupCard() {
 function suggestBox() {
   const list = M.suggestions();
   if (!list.length) return '';
-  return `<section class="card sugg"><h3>Potvrď ${list.length === 1 ? 'návrh' : list.length < 5 ? list.length + ' návrhy' : list.length + ' návrhov'}</h3>${list.slice(0, 3).map(g => {
+  return `<section class="card sugg"><h2>Potvrď ${list.length === 1 ? 'návrh' : list.length < 5 ? list.length + ' návrhy' : list.length + ' návrhov'}</h2>${list.slice(0, 3).map(g => {
     const text = g.type === 'fixed'
       ? `<b>${esc(pretty(g.tx.merchant) || 'Platba')} · ${money(-g.tx.amount)}</b><small>${C.dmy(g.tx.date)} · je to ${esc(g.f.name)}?</small>`
       : `<b>${esc(pretty(g.name))} · ${money(g.amount)}</b><small>už ${g.count} mesiace po sebe · pridať k pevným platbám?</small>`;
@@ -430,7 +430,7 @@ function renderStats() {
 
   return `<div class="section-h"><h2>Mesiac v číslach</h2></div>${sum}
   ${hist.length > 1 ? `<div class="section-h"><h2>Výdavky po mesiacoch</h2><span>bez pevných platieb</span></div>
-  <div class="card">${bars(hist.map(h => ({ label: shortLabel(h.key), value: h.variable, color: h.key === key ? 'var(--amber)' : 'var(--line)' })), Math.max(1, ...hist.map(h => h.variable)))}</div>` : ''}
+  <div class="card">${bars(hist.map(h => ({ label: shortLabel(h.key), value: h.variable, color: h.key === key ? 'var(--amber)' : 'var(--muted)' })), Math.max(1, ...hist.map(h => h.variable)))}</div>` : ''}
   ${catHtml ? `<div class="section-h"><h2>Kategórie</h2><span>${prev.length ? (isCur ? 'k dnešku, ' : '') + 'priemer ' + prev.length + ' mes.' : ''}</span></div><div class="list">${catHtml}</div>` : ''}
   ${top.length ? `<div class="section-h"><h2>Kde míňaš najviac</h2></div><div class="card">${bars(top.map(t => ({ label: t.name + (t.count > 1 ? ' ' + t.count + '×' : ''), value: t.sum })), Math.max(1, ...top.map(t => t.sum)))}</div>` : ''}
   <div class="section-h"><h2>Sporenie</h2></div>
@@ -607,7 +607,7 @@ function setMoney() {
   const res = M.reserve();
   const sav = s.categories.find(c => c.id === 'sporenie');
   return `<div class="card">
-    <h3>Bežný účet${acc ? ' · ' + money(acc.now) : ''}</h3>
+    <h2>Bežný účet${acc ? ' · ' + money(acc.now) : ''}</h2>
     <p>${acc ? `Zadané ${C.dmy(acc.at)} o ${acc.at.slice(11, 16)}, odvtedy sa počíta z platieb.` : 'Zadaj zostatok z aplikácie banky, ďalej sa počíta sám.'}</p>
     <button class="btn small" data-act="balance">${acc ? 'Upraviť stav' : 'Zadať stav'}</button></div>
   <label class="field mt"><span>Každý mesiac odložiť aspoň (€)</span>
